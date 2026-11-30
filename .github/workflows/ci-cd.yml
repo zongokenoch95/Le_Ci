@@ -1,0 +1,173 @@
+name: CI/CD — Les Douceurs de Lê Ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-check:
+    name: Build Frontend & Vérification Backend
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout du dépôt
+        uses: actions/checkout@v4
+
+      - name: Configuration de Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installation des dépendances
+        run: npm ci --include=dev
+
+      - name: Vérification syntaxe du serveur Node.js
+        run: |
+          node --check server/index.js
+          node --check server/db.js
+
+      - name: Build de production (Vite)
+        run: npm run build
+
+      - name: Vérification des artefacts dist/
+        run: test -f dist/index.html
+
+  backend-smoke-test:
+    name: Tests Smoke Backend + PostgreSQL
+    runs-on: ubuntu-latest
+    needs: build-and-check
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_ci_password
+          POSTGRES_DB: le_ci_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout du dépôt
+        uses: actions/checkout@v4
+
+      - name: Configuration de Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Installation des dépendances
+        run: npm ci --include=dev
+
+      - name: Build frontend pour Express static
+        run: npm run build
+
+      - name: Démarrage serveur et tests API critiques
+        env:
+          PORT: 3001
+          DATABASE_URL: postgresql://postgres:postgres_ci_password@127.0.0.1:5432/le_ci_test
+          DATABASE_SSL: "false"
+          WEBHOOK_SECRET: ci_test_secret_2026
+          JWT_SECRET: ci_jwt_secret_2026
+        run: |
+          node server/index.js > server_ci.log 2>&1 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+
+          # Attendre que /api/health réponde 200
+          READY=0
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3001/api/health | grep -q '"status":"ok"'; then
+              READY=1
+              break
+            fi
+            sleep 1
+          done
+
+          if [ "$READY" -ne 1 ]; then
+            echo "❌ Le serveur n'a pas démarré correctement :"
+            cat server_ci.log
+            exit 1
+          fi
+          echo "✅ /api/health OK"
+
+          # Vérifier que le webhook rejette les requêtes sans secret (401)
+          HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" -X POST http://127.0.0.1:3001/api/webhooks/orange-money \
+            -H "Content-Type: application/json" \
+            -d '{"message":"Vous avez recu 5000 FCFA"}')
+          if [ "$HTTP_CODE" -ne 401 ]; then
+            echo "❌ Attendu 401 sur webhook sans secret, reçu : $HTTP_CODE"
+            cat server_ci.log
+            exit 1
+          fi
+          echo "✅ Sécurité webhook (401 sans secret) OK"
+
+          # Vérifier que le catalogue répond 200
+          CAT_CODE=$(curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3001/api/product-categories)
+          if [ "$CAT_CODE" -ne 200 ]; then
+            echo "❌ Attendu 200 sur /api/product-categories, reçu : $CAT_CODE"
+            cat server_ci.log
+            exit 1
+          fi
+          echo "✅ /api/product-categories OK"
+
+  deploy-railway:
+    name: Déploiement continu (Railway)
+    runs-on: ubuntu-latest
+    needs: [build-and-check, backend-smoke-test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Checkout du dépôt
+        uses: actions/checkout@v4
+
+      - name: Déploiement sur Railway via CLI (si RAILWAY_TOKEN est configuré)
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_SERVICE: ${{ secrets.RAILWAY_SERVICE }}
+        run: |
+          if [ -z "$RAILWAY_TOKEN" ]; then
+            echo "ℹ️ Secret RAILWAY_TOKEN non configuré."
+            echo "➡️ Le déploiement est géré nativement par l'intégration GitHub de Railway (activez 'Wait for CI' dans Railway Settings)."
+            exit 0
+          fi
+
+          npm install -g @railway/cli
+          if [ -n "$RAILWAY_SERVICE" ]; then
+            railway up --service "$RAILWAY_SERVICE" --detach
+          else
+            railway up --detach
+          fi
+          echo "✅ Déploiement Railway déclenché avec succès."
+
+      - name: Vérification santé production (si RAILWAY_PUBLIC_URL est configuré)
+        env:
+          RAILWAY_PUBLIC_URL: ${{ secrets.RAILWAY_PUBLIC_URL }}
+        run: |
+          if [ -z "$RAILWAY_PUBLIC_URL" ]; then
+            exit 0
+          fi
+          echo "⏳ Attente de la disponibilité de $RAILWAY_PUBLIC_URL/api/health..."
+          for i in $(seq 1 20); do
+            if curl -fsS "$RAILWAY_PUBLIC_URL/api/health" | grep -q '"status":"ok"'; then
+              echo "✅ Production en ligne et opérationnelle !"
+              exit 0
+            fi
+            sleep 6
+          done
+          echo "⚠️ Healthcheck production expiré, vérifiez les logs Railway."
+          exit 1

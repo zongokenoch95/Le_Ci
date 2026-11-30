@@ -86,7 +86,7 @@
           "saveResponseUseAllFilesAccess": false,
           "saveReturnCodeToVariable": true,
           "saveReturnHeadersToVariable": false,
-          "urlToOpen": "https://1czbbcwk-5173.uks1.devtunnels.ms/api/webhooks/orange-money",
+          "urlToOpen": "https://web-production-416f2217.up.railway.app/api/webhooks/orange-money",
           "useAllFilesAccess": false,
           "useLocalFileUri": false,
           "useStaticContentBodyFile": true

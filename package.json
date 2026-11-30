@@ -12,6 +12,7 @@
     "migrate:cloudinary": "node scripts/migrate-cloudinary.mjs",
     "seed:real": "node scripts/seed-real-products.mjs",
     "test:payment": "curl -X POST http://localhost:3001/api/webhooks/simulate -H \"Content-Type: application/json\" -d \"{\\\"amount\\\": 75, \\\"phone\\\": \\\"70123456\\\"}\"",
+    "ci:check": "node --check server/index.js && node --check server/db.js && npm run build",
     "start": "node server/index.js"
   },
   "dependencies": {
