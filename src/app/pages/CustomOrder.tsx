@@ -14,7 +14,8 @@ import {
   Info,
   PhoneCall,
   MessageCircle,
-  Loader2
+  Loader2,
+  X
 } from 'lucide-react';
 import { ImageWithFallback } from '../components/figma/ImageWithFallback';
 import { useCart } from '../context/CartContext';
@@ -280,12 +281,29 @@ export function CustomOrder() {
     () => (isSignatureArzanier ? 'Anniversaire' : resolveCakeCategoryFromParam(categoryParam) || 'Anniversaire')
   );
 
-  // Point 2 : Catalogue de gâteaux en fonction de la catégorie
+  // Point 3 : Catalogue de gâteaux en fonction de la catégorie (fenêtre modale à la demande)
   const [allCakes, setAllCakes] = useState<CakeCatalogItem[]>(fallbackCatalogCakes);
   const [modelType, setModelType] = useState<'catalog' | 'upload'>('catalog');
   const [selectedCatalogCake, setSelectedCatalogCake] = useState<string>(fallbackCatalogCakes[0].name);
+  const [hasConfirmedCatalogModel, setHasConfirmedCatalogModel] = useState<boolean>(false);
+  const [isCatalogModalOpen, setIsCatalogModalOpen] = useState<boolean>(false);
+  const [draftCatalogCake, setDraftCatalogCake] = useState<string>('');
   const [uploadedImagePreview, setUploadedImagePreview] = useState<string | null>(null);
   const [uploadingModelImage, setUploadingModelImage] = useState(false);
+
+  useEffect(() => {
+    if (!isCatalogModalOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsCatalogModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isCatalogModalOpen]);
 
   // Point 3 : Taille & Saveur (aucune option cochée par défaut, sauf mode Signature Arzanier)
   const [selectedFlavorKey, setSelectedFlavorKey] = useState<string>(
@@ -1175,11 +1193,16 @@ export function CustomOrder() {
                 onChange={handleImageUpload}
                 className="hidden"
               />
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <button
                   type="button"
-                  onClick={() => setModelType('catalog')}
-                  className={`py-3 px-4 rounded-xl border-2 text-xs sm:text-sm font-bold transition cursor-pointer flex items-center justify-center gap-2 ${modelType === 'catalog'
+                  onClick={() => {
+                    setDraftCatalogCake(
+                      hasConfirmedCatalogModel ? selectedCatalogCake : (cakesForSelectedCategory[0]?.name || '')
+                    );
+                    setIsCatalogModalOpen(true);
+                  }}
+                  className={`py-3 px-4 rounded-xl border-2 text-xs sm:text-sm font-bold transition cursor-pointer flex items-center justify-center gap-2 ${modelType === 'catalog' && hasConfirmedCatalogModel
                     ? 'bg-[#581C87] border-[#581C87] text-white shadow-md'
                     : 'bg-purple-50/70 border-purple-200 text-gray-700 hover:bg-purple-100/60'
                     }`}
@@ -1205,66 +1228,40 @@ export function CustomOrder() {
                 </button>
               </div>
 
-              {modelType === 'catalog' && (
-                <>
-                  {cakesForSelectedCategory.length > 0 ? (
-                    <div className="max-h-[680px] sm:max-h-[780px] overflow-y-scroll pr-2 [scrollbar-gutter:stable] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-purple-50 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-thumb]:bg-purple-300 hover:[&::-webkit-scrollbar-thumb]:bg-[#581C87] [&::-webkit-scrollbar-thumb]:rounded-full">
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                        {cakesForSelectedCategory.map((cake) => {
-                          const isSelected = selectedCatalogCake === cake.name;
-                          return (
-                            <div
-                              key={cake.id}
-                              onClick={() => {
-                                setSelectedCatalogCake(cake.name);
-                                if (cake.flavorKey) {
-                                  setSelectedFlavorKey(cake.flavorKey);
-                                }
-                              }}
-                              className={`group relative rounded-none overflow-hidden border-2 cursor-pointer transition-all bg-white ${isSelected
-                                ? 'border-[#C20A0A] shadow-lg ring-2 ring-[#C20A0A]/25 scale-[1.01]'
-                                : 'border-gray-200 hover:border-purple-200'
-                                }`}
-                            >
-                              <div className="relative aspect-square w-full overflow-hidden bg-gray-100">
-                                <ImageWithFallback
-                                  src={cake.image}
-                                  alt={cake.name}
-                                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                                />
-                                {isSelected && (
-                                  <div className="absolute top-2.5 right-2.5 w-6 h-6 rounded-full bg-[#C20A0A] text-white flex items-center justify-center shadow-md">
-                                    <Check size={14} strokeWidth={3} />
-                                  </div>
-                                )}
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
+              {modelType === 'catalog' && hasConfirmedCatalogModel && selectedCakeObj && (
+                <div className="mt-5 p-3.5 sm:p-4 rounded-2xl bg-purple-50/50 border border-purple-200 flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border-2 border-[#C20A0A] shrink-0 bg-white">
+                      <ImageWithFallback
+                        src={selectedCakeObj.image}
+                        alt={selectedCakeObj.name}
+                        className="w-full h-full object-cover"
+                      />
                     </div>
-                  ) : (
-                    <div className="text-center py-8 bg-purple-50/40 rounded-2xl border border-purple-100 p-6">
-                      <p className="text-xs text-gray-600 font-medium mb-3">
-                        Aucun modèle pré-enregistré dans la sous-catégorie « {selectedCakeCategory} » pour le moment.
+                    <div className="min-w-0">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-extrabold text-[#5DBA68] uppercase tracking-wide">
+                        <Check size={12} strokeWidth={3} /> Modèle confirmé
+                      </span>
+                      <p className="text-xs sm:text-sm font-bold text-gray-900 truncate">
+                        {selectedCakeObj.name}
                       </p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setModelType('upload');
-                          document.getElementById('cake-photo-upload')?.click();
-                        }}
-                        className="px-5 py-2.5 rounded-lg bg-[#581C87] text-white text-xs font-bold hover:bg-[#6B21A8] transition cursor-pointer"
-                      >
-                        Charger votre propre modèle
-                      </button>
                     </div>
-                  )}
-                </>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraftCatalogCake(selectedCatalogCake);
+                      setIsCatalogModalOpen(true);
+                    }}
+                    className="px-3.5 py-2 rounded-xl bg-white border border-purple-200 hover:border-[#581C87] text-[#581C87] text-xs font-bold transition cursor-pointer shrink-0"
+                  >
+                    Changer
+                  </button>
+                </div>
               )}
 
               {modelType === 'upload' && (
-                <div className="border-2 border-dashed border-purple-200 rounded-3xl p-8 text-center hover:bg-purple-50/30 transition">
+                <div className="mt-5 border-2 border-dashed border-purple-200 rounded-3xl p-8 text-center hover:bg-purple-50/30 transition">
                   {uploadedImagePreview ? (
                     <div className="flex flex-col items-center">
                       <img
@@ -1292,6 +1289,124 @@ export function CustomOrder() {
                       </span>
                     </label>
                   )}
+                </div>
+              )}
+
+              {/* Fenêtre modale de sélection dans la galerie de modèles */}
+              {isCatalogModalOpen && (
+                <div
+                  className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
+                  onClick={() => setIsCatalogModalOpen(false)}
+                >
+                  <div
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label={`Galerie de modèles — ${selectedCakeCategory}`}
+                    onClick={(e) => e.stopPropagation()}
+                    className="bg-white rounded-3xl w-full max-w-4xl max-h-[88vh] flex flex-col shadow-2xl border border-purple-100 overflow-hidden"
+                  >
+                    {/* En-tête de la fenêtre */}
+                    <div className="px-5 sm:px-7 py-4 border-b border-purple-100 flex items-center justify-between gap-3 shrink-0 bg-white">
+                      <div>
+                        <h4 className="text-base sm:text-lg font-extrabold text-gray-900">
+                          Galerie de modèles — {selectedCakeCategory}
+                        </h4>
+                        <p className="text-xs text-gray-500">
+                          {cakesForSelectedCategory.length} modèle{cakesForSelectedCategory.length > 1 ? 's' : ''} disponible{cakesForSelectedCategory.length > 1 ? 's' : ''} · Sélectionnez un modèle puis cliquez sur Confirmer
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setIsCatalogModalOpen(false)}
+                        aria-label="Fermer la galerie"
+                        className="w-9 h-9 rounded-full bg-purple-50 hover:bg-purple-100 text-gray-700 flex items-center justify-center transition cursor-pointer shrink-0"
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+
+                    {/* Grille défilable */}
+                    <div className="flex-1 overflow-y-auto p-4 sm:p-6 [scrollbar-gutter:stable] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-purple-50 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-thumb]:bg-purple-300 hover:[&::-webkit-scrollbar-thumb]:bg-[#581C87] [&::-webkit-scrollbar-thumb]:rounded-full">
+                      {cakesForSelectedCategory.length > 0 ? (
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
+                          {cakesForSelectedCategory.map((cake) => {
+                            const isSelected = draftCatalogCake === cake.name;
+                            return (
+                              <div
+                                key={cake.id}
+                                onClick={() => setDraftCatalogCake(cake.name)}
+                                className={`group relative rounded-none overflow-hidden border-2 cursor-pointer transition-all bg-white ${isSelected
+                                  ? 'border-[#C20A0A] shadow-lg ring-2 ring-[#C20A0A]/25 scale-[1.01]'
+                                  : 'border-gray-200 hover:border-purple-300'
+                                  }`}
+                              >
+                                <div className="relative aspect-square w-full overflow-hidden bg-gray-100">
+                                  <ImageWithFallback
+                                    src={cake.image}
+                                    alt={cake.name}
+                                    loading="lazy"
+                                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                  />
+                                  {isSelected && (
+                                    <div className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-[#C20A0A] text-white flex items-center justify-center shadow-md">
+                                      <Check size={15} strokeWidth={3} />
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <div className="text-center py-10 bg-purple-50/40 rounded-2xl border border-purple-100 p-6">
+                          <p className="text-xs text-gray-600 font-medium mb-3">
+                            Aucun modèle pré-enregistré dans la sous-catégorie « {selectedCakeCategory} » pour le moment.
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setIsCatalogModalOpen(false);
+                              setModelType('upload');
+                              document.getElementById('cake-photo-upload')?.click();
+                            }}
+                            className="px-5 py-2.5 rounded-lg bg-[#581C87] text-white text-xs font-bold hover:bg-[#6B21A8] transition cursor-pointer"
+                          >
+                            Charger votre propre modèle
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Pied de la fenêtre : Annuler / Confirmer */}
+                    <div className="px-5 sm:px-7 py-4 border-t border-purple-100 bg-white flex items-center justify-between gap-3 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setIsCatalogModalOpen(false)}
+                        className="px-5 py-2.5 rounded-full border border-gray-300 hover:bg-gray-100 text-gray-700 text-xs sm:text-sm font-bold transition cursor-pointer"
+                      >
+                        Annuler
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!draftCatalogCake}
+                        onClick={() => {
+                          if (!draftCatalogCake) return;
+                          setModelType('catalog');
+                          setSelectedCatalogCake(draftCatalogCake);
+                          setHasConfirmedCatalogModel(true);
+                          const chosen = cakesForSelectedCategory.find((c) => c.name === draftCatalogCake);
+                          if (chosen?.flavorKey && !selectedFlavorKey) {
+                            setSelectedFlavorKey(chosen.flavorKey);
+                          }
+                          setIsCatalogModalOpen(false);
+                        }}
+                        className="px-7 py-2.5 rounded-full bg-[#F8BE40] hover:bg-[#e5ac2e] text-[#2B1204] text-xs sm:text-sm font-extrabold shadow-md transition cursor-pointer disabled:opacity-40 flex items-center gap-2"
+                      >
+                        <Check size={16} strokeWidth={2.5} />
+                        <span>Confirmer</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
