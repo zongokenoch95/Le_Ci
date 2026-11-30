@@ -1,8 +1,14 @@
+import 'dotenv/config';
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
-import sqlite3 from 'sqlite3';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import pg from 'pg';
+
+const { Pool, types } = pg;
+
+// Retourner COUNT(*) / BIGINT sous forme de nombre JS et TIMESTAMPTZ en ISO-8601 string
+types.setTypeParser(20, (val) => (val === null ? null : parseInt(val, 10)));
+types.setTypeParser(1184, (val) => (val === null ? null : new Date(val).toISOString()));
+types.setTypeParser(1114, (val) => (val === null ? null : new Date(`${val}Z`).toISOString()));
 
 export function normalizeBurkinaPhone(raw) {
   if (!raw) return null;
@@ -27,11 +33,19 @@ export function generatePayToken() {
   return { payToken, payTokenHash };
 }
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const dbPath = process.env.DATABASE_PATH || path.join(__dirname, 'maison.db');
+const connectionString =
+  process.env.DATABASE_URL || 'postgresql://postgres@127.0.0.1:5432/le_ci';
 
-const db = new sqlite3.Database(dbPath);
+const pool = new Pool({
+  connectionString,
+  ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : false,
+  max: 15,
+  idleTimeoutMillis: 30000
+});
+
+pool.on('error', (err) => {
+  console.error('❌ [PostgreSQL] Erreur pool inattendue :', err.message);
+});
 
 // ==========================================
 // SEUIL MONTANT ÉLEVÉ (configurable via env)
@@ -40,36 +54,50 @@ const db = new sqlite3.Database(dbPath);
 // ==========================================
 const HIGH_VALUE_THRESHOLD = parseInt(process.env.HIGH_VALUE_THRESHOLD || '25000', 10);
 
-export const run = (sql, params = []) => {
-  return new Promise((resolve, reject) => {
-    db.run(sql, params, function (err) {
-      if (err) reject(err);
-      else resolve({ lastID: this.lastID, changes: this.changes });
-    });
-  });
+function toPgSql(sql) {
+  let idx = 0;
+  let inSingleQuote = false;
+  let out = '';
+  for (let i = 0; i < sql.length; i++) {
+    const ch = sql[i];
+    if (ch === "'") {
+      if (inSingleQuote && sql[i + 1] === "'") {
+        out += "''";
+        i++;
+        continue;
+      }
+      inSingleQuote = !inSingleQuote;
+      out += ch;
+    } else if (ch === '?' && !inSingleQuote) {
+      idx += 1;
+      out += `$${idx}`;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+export const run = async (sql, params = []) => {
+  const result = await pool.query(toPgSql(sql), params);
+  return {
+    lastID: result.rows?.[0]?.id ?? null,
+    changes: result.rowCount ?? 0,
+    rows: result.rows || []
+  };
 };
 
-export const get = (sql, params = []) => {
-  return new Promise((resolve, reject) => {
-    db.get(sql, params, (err, row) => {
-      if (err) reject(err);
-      else resolve(row);
-    });
-  });
+export const get = async (sql, params = []) => {
+  const result = await pool.query(toPgSql(sql), params);
+  return result.rows[0] || undefined;
 };
 
-export const all = (sql, params = []) => {
-  return new Promise((resolve, reject) => {
-    db.all(sql, params, (err, rows) => {
-      if (err) reject(err);
-      else resolve(rows || []);
-    });
-  });
+export const all = async (sql, params = []) => {
+  const result = await pool.query(toPgSql(sql), params);
+  return result.rows || [];
 };
 
 export async function initDb() {
-  await run('PRAGMA foreign_keys = ON');
-
   await run(`
     CREATE TABLE IF NOT EXISTS orders (
       id TEXT PRIMARY KEY,
@@ -83,9 +111,15 @@ export async function initDb() {
       transaction_ref TEXT,
       mode_paiement TEXT DEFAULT 'orange_money',
       notes TEXT,
-      created_at DATETIME NOT NULL,
-      expires_at DATETIME NOT NULL,
-      paid_at DATETIME
+      payer_name TEXT DEFAULT '',
+      payer_phone TEXT DEFAULT '',
+      loyalty_phone TEXT DEFAULT '',
+      delivery_fee INTEGER DEFAULT 0,
+      pay_token_hash TEXT,
+      pay_token_expires_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL,
+      expires_at TIMESTAMPTZ NOT NULL,
+      paid_at TIMESTAMPTZ
     )
   `);
 
@@ -95,7 +129,7 @@ export async function initDb() {
   // ==========================================
   await run(`
     CREATE TABLE IF NOT EXISTS payment_audit_logs (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id SERIAL PRIMARY KEY,
       event_type TEXT NOT NULL,
       order_id TEXT,
       ip_address TEXT,
@@ -107,11 +141,11 @@ export async function initDb() {
       matched_by TEXT,
       result TEXT,
       details TEXT,
-      created_at DATETIME NOT NULL
+      created_at TIMESTAMPTZ NOT NULL
     )
   `);
 
-    // ==========================================
+  // ==========================================
   // TABLES PROGRAMME DE FIDÉLISATION
   // Entièrement paramétrable par le gérant
   // ==========================================
@@ -121,24 +155,24 @@ export async function initDb() {
       enabled INTEGER DEFAULT 1,
       fcfa_per_point INTEGER DEFAULT 100,
       point_value_fcfa INTEGER DEFAULT 1,
-      min_points_to_redeem INTEGER DEFAULT 50,
+      min_points_to_redeem INTEGER DEFAULT 1,
       welcome_bonus_points INTEGER DEFAULT 50,
       silver_min_points INTEGER DEFAULT 500,
       silver_discount_percent INTEGER DEFAULT 5,
       gold_min_points INTEGER DEFAULT 1500,
       gold_discount_percent INTEGER DEFAULT 10,
-      updated_at DATETIME
+      updated_at TIMESTAMPTZ
     )
   `);
 
-  // Insérer les paramètres par défaut si inexistant
-  const existingSettings = await get('SELECT id FROM loyalty_settings WHERE id = 1');
-  if (!existingSettings) {
-    await run(`
-      INSERT INTO loyalty_settings (id, enabled, fcfa_per_point, point_value_fcfa, min_points_to_redeem, welcome_bonus_points, silver_min_points, silver_discount_percent, gold_min_points, gold_discount_percent, updated_at)
-      VALUES (1, 1, 100, 1, 50, 50, 500, 5, 1500, 10, ?)
-    `, [new Date().toISOString()]);
-  }
+  await run(`
+    INSERT INTO loyalty_settings (id, enabled, fcfa_per_point, point_value_fcfa, min_points_to_redeem, welcome_bonus_points, silver_min_points, silver_discount_percent, gold_min_points, gold_discount_percent, updated_at)
+    VALUES (1, 1, 100, 1, 1, 50, 500, 5, 1500, 10, ?)
+    ON CONFLICT (id) DO NOTHING
+  `, [new Date().toISOString()]);
+
+  // Autoriser l'utilisation des points dès 1 point (= 1 FCFA) sur les bases déjà initialisées
+  await run(`UPDATE loyalty_settings SET min_points_to_redeem = 1 WHERE id = 1 AND min_points_to_redeem = 50`);
 
   // Membres du programme de fidélité
   await run(`
@@ -151,24 +185,24 @@ export async function initDb() {
       orders_count INTEGER DEFAULT 0,
       pin_hash TEXT,
       default_address TEXT,
-      created_at DATETIME NOT NULL,
-      updated_at DATETIME NOT NULL
+      created_at TIMESTAMPTZ NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL
     )
   `);
 
-  try { await run('ALTER TABLE loyalty_members ADD COLUMN pin_hash TEXT'); } catch (_) {}
-  try { await run('ALTER TABLE loyalty_members ADD COLUMN default_address TEXT'); } catch (_) {}
+  await run('ALTER TABLE loyalty_members ADD COLUMN IF NOT EXISTS pin_hash TEXT');
+  await run('ALTER TABLE loyalty_members ADD COLUMN IF NOT EXISTS default_address TEXT');
 
   // Historique des points (gains, déductions, bonus)
   await run(`
     CREATE TABLE IF NOT EXISTS loyalty_history (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id SERIAL PRIMARY KEY,
       phone TEXT NOT NULL,
       order_id TEXT,
       type TEXT NOT NULL,
       points INTEGER NOT NULL,
       description TEXT,
-      created_at DATETIME NOT NULL
+      created_at TIMESTAMPTZ NOT NULL
     )
   `);
 
@@ -177,20 +211,20 @@ export async function initDb() {
   // ==========================================
   await run(`
     CREATE TABLE IF NOT EXISTS admin_users (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id SERIAL PRIMARY KEY,
       name TEXT NOT NULL,
-      email TEXT UNIQUE NOT NULL COLLATE NOCASE,
+      email TEXT UNIQUE NOT NULL,
       password_hash TEXT NOT NULL,
-      role TEXT NOT NULL DEFAULT 'employe', -- 'gerant' ou 'employe'
-      status TEXT NOT NULL DEFAULT 'active', -- 'active' ou 'blocked'
-      created_at DATETIME NOT NULL,
-      updated_at DATETIME NOT NULL,
-      last_login_at DATETIME
+      role TEXT NOT NULL DEFAULT 'employe',
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TIMESTAMPTZ NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL,
+      last_login_at TIMESTAMPTZ
     )
   `);
 
   // Initialisation du Gérant et d'un Employé par défaut
-  const defaultGerant = await get("SELECT id FROM admin_users WHERE email = 'gerant@lesdouceursdeleci.com'");
+  const defaultGerant = await get("SELECT id FROM admin_users WHERE LOWER(email) = 'gerant@lesdouceursdeleci.com'");
   if (!defaultGerant) {
     const salt = bcrypt.genSaltSync(10);
     const gerantHash = bcrypt.hashSync('Admin@Leci2026!', salt);
@@ -200,11 +234,13 @@ export async function initDb() {
     await run(`
       INSERT INTO admin_users (name, email, password_hash, role, status, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (email) DO NOTHING
     `, ['Gérant Principal', 'gerant@lesdouceursdeleci.com', gerantHash, 'gerant', 'active', now, now]);
 
     await run(`
       INSERT INTO admin_users (name, email, password_hash, role, status, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (email) DO NOTHING
     `, ['Équipe Cuisine (KDS)', 'cuisine@lesdouceursdeleci.com', staffHash, 'employe', 'active', now, now]);
 
     console.log('👑 [RBAC] Comptes Gérant & Employé créés par défaut.');
@@ -215,21 +251,21 @@ export async function initDb() {
   // ==========================================
   await run(`
     CREATE TABLE IF NOT EXISTS employees (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id SERIAL PRIMARY KEY,
       name TEXT NOT NULL,
       pin TEXT UNIQUE NOT NULL,
-      role TEXT NOT NULL DEFAULT 'employee', -- 'admin', 'caissier', 'patissier'
-      created_at DATETIME NOT NULL
+      role TEXT NOT NULL DEFAULT 'employee',
+      created_at TIMESTAMPTZ NOT NULL
     )
   `);
 
-  // Vérifier et créer le compte administrateur par défaut si aucun employé n'existe
   const adminExists = await get("SELECT id FROM employees WHERE role = 'admin' LIMIT 1");
   if (!adminExists) {
     const now = new Date().toISOString();
     await run(`
       INSERT INTO employees (name, pin, role, created_at)
       VALUES (?, ?, ?, ?)
+      ON CONFLICT (pin) DO NOTHING
     `, ['Gérant Principal', '1234', 'admin', now]);
     console.log('🔐 [Auth] Compte Administrateur initialisé (Code PIN par défaut: 1234)');
   }
@@ -239,33 +275,32 @@ export async function initDb() {
   // ==========================================
   await run(`
     CREATE TABLE IF NOT EXISTS loyalty_rewards (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id SERIAL PRIMARY KEY,
       title TEXT NOT NULL,
       description TEXT,
       points_cost INTEGER NOT NULL,
       category TEXT DEFAULT 'Pâtisserie',
       image TEXT,
       is_active INTEGER DEFAULT 1,
-      created_at DATETIME NOT NULL
+      created_at TIMESTAMPTZ NOT NULL
     )
   `);
 
   await run(`
     CREATE TABLE IF NOT EXISTS loyalty_coupons (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id SERIAL PRIMARY KEY,
       code TEXT UNIQUE NOT NULL,
       reward_id INTEGER NOT NULL,
       reward_title TEXT NOT NULL,
       phone TEXT NOT NULL,
       points_spent INTEGER NOT NULL,
-      status TEXT NOT NULL DEFAULT 'ACTIVE', -- 'ACTIVE', 'USED', 'EXPIRED'
-      created_at DATETIME NOT NULL,
-      used_at DATETIME,
+      status TEXT NOT NULL DEFAULT 'ACTIVE',
+      created_at TIMESTAMPTZ NOT NULL,
+      used_at TIMESTAMPTZ,
       validated_by TEXT
     )
   `);
 
-  // Insérer des récompenses par défaut si la table est vide
   const rewardsCount = await get('SELECT COUNT(*) as count FROM loyalty_rewards');
   if (rewardsCount && rewardsCount.count === 0) {
     const now = new Date().toISOString();
@@ -278,139 +313,129 @@ export async function initDb() {
     `, [now, now, now, now]);
   }
 
-    // ==========================================
+  // ==========================================
   // TABLE PRODUITS / PLATS DU MENU
-  // Gérable entièrement par l'administrateur
   // ==========================================
   await run(`
-        CREATE TABLE IF NOT EXISTS products (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+    CREATE TABLE IF NOT EXISTS products (
+      id SERIAL PRIMARY KEY,
       name TEXT NOT NULL,
       category TEXT NOT NULL DEFAULT 'Gâteaux',
       price INTEGER NOT NULL,
       description TEXT,
       image TEXT,
+      images_json TEXT DEFAULT '[]',
       is_available INTEGER DEFAULT 1,
-      created_at DATETIME NOT NULL,
-      updated_at DATETIME NOT NULL
+      portions_json TEXT DEFAULT '[]',
+      stock_quantity INTEGER DEFAULT 10,
+      subcategory TEXT DEFAULT '',
+      min_pieces INTEGER DEFAULT 0,
+      composition_json TEXT DEFAULT '[]',
+      created_at TIMESTAMPTZ NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL
     )
   `);
 
   await run(`
     CREATE TABLE IF NOT EXISTS product_categories (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id SERIAL PRIMARY KEY,
       name TEXT UNIQUE NOT NULL,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+      created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
     )
   `);
 
-  const defaultCategories = [
-    'Douceurs salées',
-    'Douceurs sucrées',
-    'Signature de la maison',
-    'Paquets',
-    'Gâteaux'
-  ];
-  for (const catName of defaultCategories) {
-    try {
-      await run(`INSERT OR IGNORE INTO product_categories (name) VALUES (?)`, [catName]);
-    } catch (e) {}
+  const catCount = await get('SELECT COUNT(*) as count FROM product_categories');
+  if (!catCount || catCount.count === 0) {
+    const defaultCategories = [
+      'Douceurs salées',
+      'Douceurs sucrées',
+      'Gâteau anniversaire',
+      'Gâteau de mariage'
+    ];
+    for (const catName of defaultCategories) {
+      await run(`INSERT INTO product_categories (name) VALUES (?) ON CONFLICT (name) DO NOTHING`, [catName]);
+    }
   }
 
   await run(`
     CREATE TABLE IF NOT EXISTS product_subcategories (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      id SERIAL PRIMARY KEY,
       category_name TEXT NOT NULL,
       name TEXT NOT NULL,
       theme TEXT DEFAULT '',
       image TEXT DEFAULT '',
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP,
       UNIQUE(category_name, name)
     )
   `);
 
-  try {
-    await run(`ALTER TABLE product_subcategories ADD COLUMN theme TEXT DEFAULT ''`);
-  } catch (e) {}
-  try {
-    await run(`ALTER TABLE product_subcategories ADD COLUMN image TEXT DEFAULT ''`);
-  } catch (e) {}
+  await run(`ALTER TABLE product_subcategories ADD COLUMN IF NOT EXISTS theme TEXT DEFAULT ''`);
+  await run(`ALTER TABLE product_subcategories ADD COLUMN IF NOT EXISTS image TEXT DEFAULT ''`);
 
   const defaultCakeSubcategories = [
-    ['Gâteaux', 'Anniversaire', 'Thème Anniversaire Festif & Personnalisé', '/products/gateau_1.jpeg'],
-    ['Gâteaux', 'Mariage', 'Thème Mariage Prestige & Pièce Montée', '/products/gateau_8.jpeg'],
-    ['Gâteaux', 'Autres', 'Thème Autres Événements & Célébrations', '/products/gateau_5.jpeg']
+    [
+      'Gâteaux',
+      'Anniversaire',
+      'Thème Anniversaire Festif & Personnalisé',
+      'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795810732/le-ci/cakes/anniversaire/1xJ986C79TXeQfqpDnDDRof8Gb5AJIM9V.jpg'
+    ],
+    [
+      'Gâteaux',
+      'Mariage',
+      'Thème Mariage Prestige & Pièce Montée',
+      'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795810768/le-ci/cakes/mariage/1zScymqF9IIgdV8Zgc43o3oyzO6SDDXi8.jpg'
+    ]
   ];
-  try {
-    await run(`UPDATE product_subcategories SET name = 'Autres' WHERE category_name = 'Gâteaux' AND name = 'Autre évènement'`);
-    await run(`UPDATE products SET subcategory = 'Autres' WHERE category = 'Gâteaux' AND subcategory = 'Autre évènement'`);
-  } catch (e) {}
   for (const [catName, subName, themeVal, imageVal] of defaultCakeSubcategories) {
-    try {
-      await run(
-        `INSERT OR IGNORE INTO product_subcategories (category_name, name, theme, image) VALUES (?, ?, ?, ?)`,
-        [catName, subName, themeVal, imageVal]
-      );
-      await run(
-        `UPDATE product_subcategories SET theme = COALESCE(NULLIF(theme, ''), ?), image = COALESCE(NULLIF(image, ''), ?) WHERE category_name = ? AND name = ?`,
-        [themeVal, imageVal, catName, subName]
-      );
-    } catch (e) {}
+    await run(
+      `INSERT INTO product_subcategories (category_name, name, theme, image) VALUES (?, ?, ?, ?) ON CONFLICT (category_name, name) DO NOTHING`,
+      [catName, subName, themeVal, imageVal]
+    );
+    await run(
+      `UPDATE product_subcategories SET theme = COALESCE(NULLIF(theme, ''), ?), image = CASE WHEN image IS NULL OR image = '' OR image LIKE '/products/%' THEN ? ELSE image END WHERE category_name = ? AND name = ?`,
+      [themeVal, imageVal, catName, subName]
+    );
   }
 
-  // Table pour le bandeau d'annonces / promotions défilant
+  // Configuration livraison
   await run(`
     CREATE TABLE IF NOT EXISTS delivery_settings (
       id INTEGER PRIMARY KEY,
-      price_per_km REAL NOT NULL DEFAULT 250,
-      min_fee REAL NOT NULL DEFAULT 1000,
-      free_threshold REAL NOT NULL DEFAULT 50000,
-      origin_lat REAL NOT NULL DEFAULT 12.3714,
-      origin_lng REAL NOT NULL DEFAULT -1.5197,
+      price_per_km DOUBLE PRECISION NOT NULL DEFAULT 250,
+      min_fee DOUBLE PRECISION NOT NULL DEFAULT 1000,
+      free_threshold DOUBLE PRECISION NOT NULL DEFAULT 50000,
+      origin_lat DOUBLE PRECISION NOT NULL DEFAULT 12.3714,
+      origin_lng DOUBLE PRECISION NOT NULL DEFAULT -1.5197,
       origin_address TEXT NOT NULL DEFAULT 'Atelier Les Douceurs de Lê Ci, Ouagadougou',
       is_active INTEGER NOT NULL DEFAULT 1,
-      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+      neighborhoods TEXT,
+      updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
     )
   `);
 
   await run(`
-    INSERT OR IGNORE INTO delivery_settings (id, price_per_km, min_fee, free_threshold, origin_lat, origin_lng, origin_address, is_active)
+    INSERT INTO delivery_settings (id, price_per_km, min_fee, free_threshold, origin_lat, origin_lng, origin_address, is_active)
     VALUES (1, 250, 1000, 50000, 12.3714, -1.5197, 'Atelier Les Douceurs de Lê Ci, Ouagadougou', 1)
+    ON CONFLICT (id) DO NOTHING
   `);
 
-  try {
-    await run(`ALTER TABLE delivery_settings ADD COLUMN neighborhoods TEXT`);
-  } catch (e) {}
+  await run(`ALTER TABLE delivery_settings ADD COLUMN IF NOT EXISTS neighborhoods TEXT`);
 
-  try {
-    await run(`ALTER TABLE orders ADD COLUMN payer_name TEXT DEFAULT ''`);
-  } catch (e) {}
-  try {
-    await run(`ALTER TABLE orders ADD COLUMN payer_phone TEXT DEFAULT ''`);
-  } catch (e) {}
-  try {
-    await run(`ALTER TABLE orders ADD COLUMN loyalty_phone TEXT DEFAULT ''`);
-  } catch (e) {}
-  try {
-    await run(`ALTER TABLE orders ADD COLUMN delivery_fee INTEGER DEFAULT 0`);
-  } catch (e) {}
-  try {
-    await run(`ALTER TABLE orders ADD COLUMN pay_token_hash TEXT`);
-  } catch (e) {}
-  try {
-    await run(`ALTER TABLE orders ADD COLUMN pay_token_expires_at DATETIME`);
-  } catch (e) {}
-  try {
-    await run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_pay_token_hash ON orders(pay_token_hash)`);
-  } catch (e) {}
+  await run(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS payer_name TEXT DEFAULT ''`);
+  await run(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS payer_phone TEXT DEFAULT ''`);
+  await run(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS loyalty_phone TEXT DEFAULT ''`);
+  await run(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivery_fee INTEGER DEFAULT 0`);
+  await run(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_token_hash TEXT`);
+  await run(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS pay_token_expires_at TIMESTAMPTZ`);
+  await run(`CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_pay_token_hash ON orders(pay_token_hash)`);
 
   await run(`
     CREATE TABLE IF NOT EXISTS order_payer_numbers (
-      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      id            SERIAL PRIMARY KEY,
       order_id      TEXT    NOT NULL REFERENCES orders(id),
       phone         TEXT    NOT NULL,
       added_by      TEXT    NOT NULL DEFAULT 'client',
-      added_at      DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      added_at      TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
       ip_hash       TEXT,
       UNIQUE (order_id, phone)
     )
@@ -420,16 +445,16 @@ export async function initDb() {
 
   await run(`
     CREATE TABLE IF NOT EXISTS unmatched_payments (
-      id                INTEGER PRIMARY KEY AUTOINCREMENT,
+      id                SERIAL PRIMARY KEY,
       restaurant_id     TEXT    NOT NULL DEFAULT 'le-ci',
       amount            INTEGER NOT NULL,
       sender_phone      TEXT,
       sender_name       TEXT,
       transaction_ref   TEXT UNIQUE,
       raw_message       TEXT,
-      received_at       DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      received_at       TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
       resolved_order_id TEXT REFERENCES orders(id),
-      resolved_at       DATETIME
+      resolved_at       TIMESTAMPTZ
     )
   `);
   await run(`CREATE INDEX IF NOT EXISTS idx_unmatched_phone_amount ON unmatched_payments(sender_phone, amount)`);
@@ -444,238 +469,210 @@ export async function initDb() {
       text_color TEXT DEFAULT '#FFFFFF',
       bg_color TEXT DEFAULT '#3B0764',
       is_active INTEGER DEFAULT 1,
-      updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+      updated_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
     )
   `);
 
   await run(`
-    INSERT OR IGNORE INTO announcement_banner (id, message, is_permanent, start_date, end_date, text_color, bg_color, is_active)
+    INSERT INTO announcement_banner (id, message, is_permanent, start_date, end_date, text_color, bg_color, is_active)
     VALUES (1, '✦ OFFRE SPÉCIALE : -10% sur votre commande avec le code « DOUCEUR10 » ✦ Inscription fidélité offerte dès aujourd''hui ✦ Livraison soignée à domicile ✦', 1, '', '', '#FFFFFF', '#3B0764', 1)
+    ON CONFLICT (id) DO NOTHING
   `);
 
-  // Seeding initial du catalogue si vide
-  
-  try {
-    await run(`ALTER TABLE products ADD COLUMN portions_json TEXT DEFAULT '[]'`);
-  } catch (e) {}
-  try {
-    await run(`ALTER TABLE products ADD COLUMN stock_quantity INTEGER DEFAULT 10`);
-  } catch (e) {}
-  try {
-    await run(`ALTER TABLE products ADD COLUMN subcategory TEXT DEFAULT ''`);
-  } catch (e) {}
-  try {
-    await run(`ALTER TABLE products ADD COLUMN min_pieces INTEGER DEFAULT 0`);
-  } catch (e) {}
-  try {
-    await run(`ALTER TABLE products ADD COLUMN composition_json TEXT DEFAULT '[]'`);
-  } catch (e) {}
+  await run(`ALTER TABLE products ADD COLUMN IF NOT EXISTS portions_json TEXT DEFAULT '[]'`);
+  await run(`ALTER TABLE products ADD COLUMN IF NOT EXISTS stock_quantity INTEGER DEFAULT 10`);
+  await run(`ALTER TABLE products ADD COLUMN IF NOT EXISTS subcategory TEXT DEFAULT ''`);
+  await run(`ALTER TABLE products ADD COLUMN IF NOT EXISTS min_pieces INTEGER DEFAULT 0`);
+  await run(`ALTER TABLE products ADD COLUMN IF NOT EXISTS composition_json TEXT DEFAULT '[]'`);
+  await run(`ALTER TABLE products ADD COLUMN IF NOT EXISTS images_json TEXT DEFAULT '[]'`);
+  await run(`ALTER TABLE products ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP`);
+  await run(`ALTER TABLE products ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP`);
+  await run(`ALTER TABLE orders ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP`);
+  await run(`ALTER TABLE loyalty_members ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP`);
+  await run(`ALTER TABLE loyalty_members ALTER COLUMN updated_at SET DEFAULT CURRENT_TIMESTAMP`);
+  await run(`ALTER TABLE loyalty_history ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP`);
+  await run(`ALTER TABLE loyalty_rewards ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP`);
+  await run(`ALTER TABLE loyalty_coupons ALTER COLUMN created_at SET DEFAULT CURRENT_TIMESTAMP`);
 
   const prodCount = await get('SELECT COUNT(*) as count FROM products');
   if (prodCount && prodCount.count === 0) {
     const now = new Date().toISOString();
     const initialProducts = [
-  [
-    "Plateau Feuilletés Salés Apéritifs",
-    "Douceurs salées",
-    2500,
-    "Feuilletés croustillants au fromage fondant et épices douces, parfaits pour vos réceptions.",
-    "/products/salee_1.jpeg"
-  ],
-  [
-    "Croissants Salés Gourmets Farcis",
-    "Douceurs salées",
-    2000,
-    "Pâte pur beurre croustillante garnie de volaille assaisonnée et crème onctueuse.",
-    "/products/salee_2.jpeg"
-  ],
-  [
-    "Assortiment Bouchées & Pastels Salés",
-    "Douceurs salées",
-    3000,
-    "Beignets salés dorés et croustillants avec sauce maison parfumée de Lê Ci.",
-    "/products/salee_3.jpeg"
-  ],
-  [
-    "Éclairs Fondants Chocolat & Ganache Dorée",
-    "Douceurs sucrées",
-    1500,
-    "Pâte à choux aérée garnie de ganache onctueuse au chocolat grand cru.",
-    "/products/sucree_1.jpeg"
-  ],
-  [
-    "Cupcakes Moelleux Crème Vanille Bourbon",
-    "Douceurs sucrées",
-    1500,
-    "Gâteau ultra moelleux surmonté d'un tourbillon de crème montée veloutée.",
-    "/products/sucree_2.jpeg"
-  ],
-  [
-    "Macarons Assortis Prestige (Boîte Découverte)",
-    "Douceurs sucrées",
-    2000,
-    "Coques craquantes et cœurs fondants : pistache, framboise, chocolat et caramel fleur de sel.",
-    "/products/sucree_3.jpeg"
-  ],
-  [
-    "Tartelettes Sablées Fraises & Fruits Rouges",
-    "Douceurs sucrées",
-    2500,
-    "Pâte sablée dorée, crème pâtissière légère et fruits frais sélectionnés.",
-    "/products/sucree_4.jpeg"
-  ],
-  [
-    "Choux Craquelins Cœur Praliné Noisette",
-    "Douceurs sucrées",
-    1800,
-    "Craquelin doré et croustillant garni d'une crème pralinée maison.",
-    "/products/sucree_5.jpeg"
-  ],
-  [
-    "Donuts Gourmands Glacés & Vermicelles",
-    "Douceurs sucrées",
-    1000,
-    "Pâte briochée moelleuse avec glaçage gourmand coloré.",
-    "/products/sucree_6.jpeg"
-  ],
-  [
-    "Sablés Délicats au Beurre & Confiture",
-    "Douceurs sucrées",
-    1200,
-    "Biscuits fondants pur beurre garnis de confiture artisanale.",
-    "/products/sucree_7.jpeg"
-  ],
-  [
-    "Mignardises Sucrées Festives de Lê Ci",
-    "Douceurs sucrées",
-    3500,
-    "Sélection raffinée de petites bouchées sucrées pour vos pauses gourmandes.",
-    "/products/sucree_8.jpeg"
-  ],
-  [
-    "Fraisier Signature Suprême Crème Mousseline",
-    "Gâteaux",
-    6500,
-    "Génoise aérienne, fraises fraîches parfumées et crème mousseline vanillée.",
-    "/products/gateau_1.jpeg"
-  ],
-  [
-    "Gâteau Festif Personnalisé Pâte d'Amande",
-    "Gâteaux",
-    12000,
-    "Création sur-mesure décorée à la main pour vos anniversaires et célébrations.",
-    "/products/gateau_2.jpeg"
-  ],
-  [
-    "Forêt Noire Grand Cru Cacao & Cerises",
-    "Gâteaux",
-    7000,
-    "Génoise cacao intense, crème chantilly légère et cerises griottes juteuses.",
-    "/products/gateau_3.jpeg"
-  ],
-  [
-    "Layer Cake Chocolat Praliné & Drip Caramel",
-    "Gâteaux",
-    9500,
-    "Étages gourmands de chocolat et praliné avec coulant de caramel doré.",
-    "/products/gateau_4.jpeg"
-  ],
-  [
-    "Entremet Miroir Fruits Rouges & Mousse Velours",
-    "Gâteaux",
-    8000,
-    "Glaçage miroir étincelant sur mousse onctueuse aux fruits rouges frais.",
-    "/products/gateau_5.jpeg"
-  ],
-  [
-    "Red Velvet Cake Onctueux Cream Cheese",
-    "Gâteaux",
-    7500,
-    "Gâteau rouge velours traditionnel avec son glaçage doux au fromage frais.",
-    "/products/gateau_6.jpeg"
-  ],
-  [
-    "Number Cake Décoré Fruits Frais & Macarons",
-    "Gâteaux",
-    14000,
-    "Chiffre personnalisé sur sablé amande garni de crème vanille et macarons.",
-    "/products/gateau_7.jpeg"
-  ],
-  [
-    "Pièce Montée d'Exception & Mariage Prestige",
-    "Gâteaux",
-    25000,
-    "Chef-d'œuvre de haute pâtisserie pour mariages et grandes réceptions.",
-    "/products/gateau_8.jpeg"
-  ],
-  [
-    "Box Découverte Douceurs de Lê Ci",
-    "Paquets",
-    5000,
-    "Coffret cadeau assorti contenant un mix de nos meilleures pâtisseries artisanales.",
-    "/products/paquet_1.jpeg"
-  ],
-  [
-    "Paquet Cadeau Gourmand Ruban Doré",
-    "Paquets",
-    6500,
-    "Emballage d'exception prêt à offrir avec sélection de douceurs raffinées.",
-    "/products/paquet_2.jpeg"
-  ],
-  [
-    "Coffret Dégustation Macarons & Mignardises",
-    "Paquets",
-    8000,
-    "Assortiment luxueux présenté dans son écrin de fête personnalisé.",
-    "/products/paquet_3.jpeg"
-  ],
-  [
-    "Pack Fête Familiale (Gâteaux + Mignardises)",
-    "Paquets",
-    15000,
-    "Le pack complet pour combler vos invités : gâteau central et bouchées variées.",
-    "/products/paquet_4.jpeg"
-  ],
-  [
-    "Box Pause Douceur & Viennoiseries Assorties",
-    "Paquets",
-    4500,
-    "Idéal pour les réunions et pauses gourmandes de bureau.",
-    "/products/paquet_5.jpeg"
-  ],
-  [
-    "Coffret Écrin Anniversaire Surprise",
-    "Paquets",
-    10000,
-    "Pack festif avec bougies, douceurs personnalisées et finitions prestige.",
-    "/products/paquet_6.jpeg"
-  ],
-  [
-    "Pack Réception & Cocktails d'Entreprise",
-    "Paquets",
-    20000,
-    "Grande sélection de douceurs salées et sucrées pour événements professionnels.",
-    "/products/paquet_7.jpeg"
-  ]
-];
+      // 1. Douceurs salées (7 produits réels)
+      [
+        'Assortiment salés 35 pièces',
+        'Douceurs salées',
+        15000,
+        '(Mini pizza, pastel, mini quiche)',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795988216/le-ci/products/clean/dish_01_clean.jpg'
+      ],
+      [
+        'Crêpes salées sucrées',
+        'Douceurs salées',
+        6500,
+        'Crêpes salées sucrées',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795988252/le-ci/products/clean/dish_02_clean.jpg'
+      ],
+      [
+        'Poulets panés et frites',
+        'Douceurs salées',
+        8500,
+        'Poulets panés et frites',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795988258/le-ci/products/clean/dish_03_clean.jpg'
+      ],
+      [
+        'Mini burger avec cupcake salés',
+        'Douceurs salées',
+        16500,
+        'Mini burger avec cupcake salés',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795988262/le-ci/products/clean/dish_04_clean.jpg'
+      ],
+      [
+        'Crêpes panés avec poignée de salade et frites',
+        'Douceurs salées',
+        5000,
+        'Crêpes panés avec poignée de salade et frites',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795988268/le-ci/products/clean/dish_05_clean.jpg'
+      ],
+      [
+        'Assortiment 50 pièces salées',
+        'Douceurs salées',
+        19000,
+        '10 mini burger 10 mini pizza , nem, pastel',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795988272/le-ci/products/clean/dish_06_clean.jpg'
+      ],
+      [
+        'Assortiment salés 35 pizza',
+        'Douceurs salées',
+        10000,
+        'mini pizza, pastel, nem',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795988277/le-ci/products/clean/dish_07_clean.jpg'
+      ],
+      // 2. Douceurs sucrées (16 produits réels)
+      [
+        'Paquet de 50 Choux à la crème vanille / chocolat',
+        'Douceurs sucrées',
+        10000,
+        'Paquet de 50 Choux à la crème vanille / chocolat',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795988280/le-ci/products/clean/dish_08_clean.jpg'
+      ],
+      [
+        'Paquet de 8 crêpes sucrées + 1 tiramisu',
+        'Douceurs sucrées',
+        4000,
+        'Paquet de 8 crêpes sucrées + 1 tiramisu',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795988287/le-ci/products/clean/dish_09_clean.jpg'
+      ],
+      [
+        'Paquet de 24 Choux à la crème vanille / chocolat',
+        'Douceurs sucrées',
+        5500,
+        'Paquet de 24 Choux à la crème vanille / chocolat',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795988280/le-ci/products/clean/dish_08_clean.jpg'
+      ],
+      [
+        'Cake fruit rouge (Grande taille)',
+        'Douceurs sucrées',
+        4000,
+        'Cake fruit rouge (Grande taille)',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795988293/le-ci/products/clean/dish_10_clean.jpg'
+      ],
+      [
+        'Cake chocolat (Grande taille)',
+        'Douceurs sucrées',
+        4000,
+        'Cake chocolat (Grande taille)',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795988293/le-ci/products/clean/dish_10_clean.jpg'
+      ],
+      [
+        'Paquet petit déjeuner',
+        'Douceurs sucrées',
+        10000,
+        'Paquet petit déjeuner',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795988296/le-ci/products/clean/dish_11_clean.jpg'
+      ],
+      [
+        'Cupcake vanille / fraise',
+        'Douceurs sucrées',
+        6500,
+        '10 cupcake',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795988301/le-ci/products/clean/dish_12_clean.jpg'
+      ],
+      [
+        'Assortiment de 38 mignardises',
+        'Douceurs sucrées',
+        11000,
+        'Assortiment de 38 mignardises',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795988306/le-ci/products/clean/dish_13_clean.jpg'
+      ],
+      [
+        'Assortiment de 10 cupcakes chocolat et vanille',
+        'Douceurs sucrées',
+        6500,
+        'Assortiment de 10 cupcakes chocolat et vanille',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795810725/le-ci/products/sucrees/1LB-SUX-sjmUF6pkiKDq-jys87afDbTvi.jpg'
+      ],
+      [
+        'Assortiment de mignardises 33 pièces',
+        'Douceurs sucrées',
+        10000,
+        'Assortiment de mignardises 33 pièces',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795988311/le-ci/products/clean/dish_15_clean.jpg'
+      ],
+      [
+        'Paquet de 12 crêpes sucrées sans tiramisu',
+        'Douceurs sucrées',
+        4000,
+        'Paquet de 12 crêpes sucrées sans tiramisu',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795988287/le-ci/products/clean/dish_09_clean.jpg'
+      ],
+      [
+        'Paquet 25 crêpes (nature chocolat et fruits rouges)',
+        'Douceurs sucrées',
+        7500,
+        'Paquet 25 crêpes (nature chocolat et fruits rouges)',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795810726/le-ci/products/sucrees/1u3Q7R_hoszGV503aj3k-pbOvwBjVBJ2S.jpg'
+      ],
+      [
+        'Paquet de 12 Choux à la crème vanille / chocolat',
+        'Douceurs sucrées',
+        3500,
+        'Paquet de 12 Choux à la crème vanille / chocolat',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795988280/le-ci/products/clean/dish_08_clean.jpg'
+      ],
+      [
+        'Assortiment de 50 mignardises',
+        'Douceurs sucrées',
+        15000,
+        'Assortiment de 50 mignardises',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795810728/le-ci/products/sucrees/1c8lPlmsZpISTFBPeFugBVQWXmZZ0Vl2f.jpg'
+      ],
+      [
+        'Cake fruit rouge (Petite taille)',
+        'Douceurs sucrées',
+        2500,
+        'Cake fruit rouge (Petite taille)',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795988293/le-ci/products/clean/dish_10_clean.jpg'
+      ],
+      [
+        'Assortiment de 14 mignardises avec mousse',
+        'Douceurs sucrées',
+        5500,
+        'Assortiment de 14 mignardises avec mousse',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795810729/le-ci/products/sucrees/1I4cht2dCr5VE2q_a1MwiYYd1IP5uKtyr.jpg'
+      ]
+    ];
 
     for (const p of initialProducts) {
       await run(`
-        INSERT INTO products (name, category, price, description, image, is_available, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, 1, ?, ?)
-      `, [p[0], p[1], p[2], p[3], p[4], now, now]);
+        INSERT INTO products (name, category, price, description, image, images_json, is_available, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)
+      `, [p[0], p[1], p[2], p[3], p[4], JSON.stringify([p[4]]), now, now]);
     }
-    console.log('🥐 [Catalogue] Plats et pâtisseries initialisés dans SQLite.');
+    console.log('🥐 [Catalogue] 23 produits réels initialisés dans PostgreSQL.');
   }
 
-  // Attribution par défaut des sous-catégories aux gâteaux existants sans sous-catégorie
-  try {
-    await run(`UPDATE products SET subcategory = 'Mariage' WHERE category = 'Gâteaux' AND (subcategory IS NULL OR subcategory = '') AND (name LIKE '%Mariage%' OR name LIKE '%Pièce Montée%')`);
-    await run(`UPDATE products SET subcategory = 'Autre évènement' WHERE category = 'Gâteaux' AND (subcategory IS NULL OR subcategory = '') AND (name LIKE '%Entremet%' OR name LIKE '%Red Velvet%')`);
-    await run(`UPDATE products SET subcategory = 'Anniversaire' WHERE category = 'Gâteaux' AND (subcategory IS NULL OR subcategory = '')`);
-  } catch (e) {}
-
-  console.log('✅ [SQLite] Base de données connectée — orders, audit_logs, fidélisation, récompenses, employés et plats prêts.');
+  console.log('✅ [PostgreSQL] Base de données connectée — orders, audit_logs, fidélisation, récompenses, employés et plats prêts.');
 }
 
 // ==========================================
@@ -756,10 +753,10 @@ export async function getAuditStats() {
   const byType = await all('SELECT event_type, COUNT(*) as count FROM payment_audit_logs GROUP BY event_type ORDER BY count DESC');
   const byResult = await all('SELECT result, COUNT(*) as count FROM payment_audit_logs GROUP BY result ORDER BY count DESC');
   const last24h = await get(
-    "SELECT COUNT(*) as count FROM payment_audit_logs WHERE created_at >= datetime('now', '-24 hours')"
+    "SELECT COUNT(*) as count FROM payment_audit_logs WHERE created_at >= NOW() - INTERVAL '24 hours'"
   );
   const rejectedLast1h = await get(
-    "SELECT COUNT(*) as count FROM payment_audit_logs WHERE result = 'REJECTED' AND created_at >= datetime('now', '-1 hour')"
+    "SELECT COUNT(*) as count FROM payment_audit_logs WHERE result = 'REJECTED' AND created_at >= NOW() - INTERVAL '1 hour'"
   );
 
   return {
@@ -854,19 +851,7 @@ export async function checkAndExpireOrders() {
   return rows ? rows.map(r => r.id) : [];
 }
 
-export async function createOrder(data = {}) {
-  const suffix = Math.floor(100 + Math.random() * 900);
-  const id = `CMD-${Date.now()}-${suffix}`;
-  let codeReference = generateCodeReference();
-  let existing = await get('SELECT id FROM orders WHERE code_reference = ?', [codeReference]);
-  while (existing) {
-    codeReference = generateCodeReference();
-    existing = await get('SELECT id FROM orders WHERE code_reference = ?', [codeReference]);
-  }
-
-  const now = new Date();
-  const expiresAt = new Date(now.getTime() + 20 * 60 * 1000); // TTL 20 minutes
-
+function computeOrderPricing(data = {}) {
   const rawItems = Array.isArray(data.items)
     ? data.items
     : (typeof data.items === 'string'
@@ -887,15 +872,34 @@ export async function createOrder(data = {}) {
   const rawDiscount = Number(data.discountAmount);
   const discountAmount = Math.max(0, Number.isFinite(rawDiscount) ? Math.round(rawDiscount) : 0);
 
-  // Garantir un montant total entier valide (jamais NaN/null)
   const rawSubmitted = Number(data.montantTotal ?? data.amount ?? 0);
   let finalAmount = Number.isFinite(rawSubmitted) ? Math.max(0, Math.round(rawSubmitted)) : 0;
   if (itemsTotal > 0) {
     finalAmount = Math.max(0, Math.round(itemsTotal + cardSupplement - discountAmount));
   }
 
+  return {
+    itemsJson,
+    finalAmount,
+    serverDeliveryFee,
+    cleanLoyaltyPhone: normalizeBurkinaPhone(data.loyaltyPhone) || ''
+  };
+}
+
+export async function createOrder(data = {}) {
+  const suffix = Math.floor(100 + Math.random() * 900);
+  const id = `CMD-${Date.now()}-${suffix}`;
+  let codeReference = generateCodeReference();
+  let existing = await get('SELECT id FROM orders WHERE code_reference = ?', [codeReference]);
+  while (existing) {
+    codeReference = generateCodeReference();
+    existing = await get('SELECT id FROM orders WHERE code_reference = ?', [codeReference]);
+  }
+
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + 20 * 60 * 1000); // TTL 20 minutes
+  const { itemsJson, finalAmount, serverDeliveryFee, cleanLoyaltyPhone } = computeOrderPricing(data);
   const { payToken, payTokenHash } = generatePayToken();
-  const cleanLoyaltyPhone = normalizeBurkinaPhone(data.loyaltyPhone) || '';
 
   await run(`
     INSERT INTO orders (id, customer_name, customer_phone, customer_email, loyalty_phone, items, montant_total, delivery_fee, statut, code_reference, mode_paiement, notes, created_at, expires_at, pay_token_hash, pay_token_expires_at)
@@ -925,6 +929,60 @@ export async function createOrder(data = {}) {
     ...formatted,
     payToken
   };
+}
+
+export async function updatePendingOrder(id, data = {}) {
+  await checkAndExpireOrders();
+  const row = await get('SELECT * FROM orders WHERE id = ?', [id]);
+  if (!row) {
+    const err = new Error('Commande non trouvée');
+    err.statusCode = 404;
+    throw err;
+  }
+  if (row.statut !== 'EN_ATTENTE_DE_PAIEMENT') {
+    const err = new Error("Cette commande n'est plus en attente de paiement et ne peut plus être modifiée.");
+    err.statusCode = 409;
+    throw err;
+  }
+
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + 20 * 60 * 1000);
+  const { itemsJson, finalAmount, serverDeliveryFee, cleanLoyaltyPhone } = computeOrderPricing(data);
+
+  const existingMobileMatch = String(row.notes || '').match(/\s*\[Paiement Mobile:[^\]]+\]/);
+  const preservedMobileSuffix = existingMobileMatch ? existingMobileMatch[0] : '';
+  const cleanNewNotes = String(data.notes ?? '').replace(/\s*\[Paiement Mobile:[^\]]+\]/g, '');
+  const updatedNotes = cleanNewNotes + preservedMobileSuffix;
+
+  await run(
+    `UPDATE orders
+     SET customer_name = ?,
+         customer_phone = ?,
+         customer_email = ?,
+         loyalty_phone = ?,
+         items = ?,
+         montant_total = ?,
+         delivery_fee = ?,
+         notes = ?,
+         expires_at = ?,
+         pay_token_expires_at = ?
+     WHERE id = ?`,
+    [
+      data.customerName || row.customer_name || 'Client Les Douceurs de Lê Ci',
+      data.customerPhone ?? row.customer_phone ?? '',
+      data.customerEmail ?? row.customer_email ?? '',
+      cleanLoyaltyPhone || row.loyalty_phone || '',
+      itemsJson,
+      finalAmount,
+      serverDeliveryFee,
+      updatedNotes,
+      expiresAt.toISOString(),
+      expiresAt.toISOString(),
+      id
+    ]
+  );
+
+  return getOrderById(id);
 }
 
 export async function getOrderById(id) {
@@ -1029,8 +1087,10 @@ export async function recordUnmatchedPayment({
   const now = new Date().toISOString();
   try {
     const res = await run(
-      `INSERT OR IGNORE INTO unmatched_payments (restaurant_id, amount, sender_phone, sender_name, transaction_ref, raw_message, received_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO unmatched_payments (restaurant_id, amount, sender_phone, sender_name, transaction_ref, raw_message, received_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (transaction_ref) DO NOTHING
+       RETURNING id`,
       [restaurantId, Number(amount), cleanPhone, senderName || null, transactionRef || null, rawMessage || '', now]
     );
     return res.lastID;
@@ -1307,7 +1367,7 @@ export async function getLoyaltySettings() {
     enabled: 1,
     fcfa_per_point: 100,
     point_value_fcfa: 1,
-    min_points_to_redeem: 50,
+    min_points_to_redeem: 1,
     welcome_bonus_points: 50,
     silver_min_points: 500,
     silver_discount_percent: 5,
@@ -1335,7 +1395,7 @@ export async function updateLoyaltySettings(data) {
     data.enabled ? 1 : 0,
     Number(data.fcfa_per_point) || 100,
     Number(data.point_value_fcfa) || 1,
-    Number(data.min_points_to_redeem) || 50,
+    Math.max(1, Number(data.min_points_to_redeem) || 1),
     Number(data.welcome_bonus_points) || 50,
     Number(data.silver_min_points) || 500,
     Number(data.silver_discount_percent) || 5,
@@ -1555,20 +1615,31 @@ export async function creditLoyaltyOrderStamp({ phone, amountFcfa = 0, reason = 
   if (!existing) {
     throw new Error('Membre fidélité introuvable.');
   }
+  const settings = await getLoyaltySettings();
   const now = new Date().toISOString();
   const safeAmount = Math.max(0, Math.round(Number(amountFcfa) || 0));
+  const pointsEarned = Math.floor(safeAmount / (settings.fcfa_per_point || 100));
+  const newPoints = (existing.points || 0) + pointsEarned;
+  const newTier = calculateTier(newPoints, settings);
   await run(
     `UPDATE loyalty_members
      SET orders_count = orders_count + 1,
          total_spent = total_spent + ?,
+         points = ?,
+         tier = ?,
          updated_at = ?
      WHERE phone = ?`,
-    [safeAmount, now, cleanPhone]
+    [safeAmount, newPoints, newTier, now, cleanPhone]
   );
   await run(
     `INSERT INTO loyalty_history (phone, order_id, type, points, description, created_at)
-     VALUES (?, NULL, 'STAMP', 0, ?, ?)`,
-    [cleanPhone, `Ajout manuel +1 commande : ${reason}${safeAmount > 0 ? ` (${safeAmount} FCFA)` : ''}`, now]
+     VALUES (?, NULL, 'STAMP', ?, ?, ?)`,
+    [
+      cleanPhone,
+      pointsEarned,
+      `Ajout manuel +1 commande : ${reason}${safeAmount > 0 ? ` (${safeAmount} FCFA → +${pointsEarned} pts)` : ''}`,
+      now
+    ]
   );
   return getLoyaltyMember(cleanPhone);
 }
@@ -1650,8 +1721,9 @@ export async function redeemPoints({ phone, pointsToRedeem, orderId }) {
   if (!member) throw new Error('Membre non trouvé');
 
   const settings = await getLoyaltySettings();
-  if (pointsToRedeem < (settings.min_points_to_redeem || 50)) {
-    throw new Error(`Seuil minimal d'utilisation : ${settings.min_points_to_redeem} points`);
+  const minToRedeem = Math.max(1, Number(settings.min_points_to_redeem || 1));
+  if (pointsToRedeem < minToRedeem) {
+    throw new Error(`Seuil minimal d'utilisation : ${minToRedeem} point(s)`);
   }
   if (member.points < pointsToRedeem) {
     throw new Error(`Solde de points insuffisant (${member.points} points disponibles)`);
@@ -1776,7 +1848,7 @@ export async function addEmployee({ name, pin, role }) {
   const validRole = ['admin', 'caissier', 'patissier', 'employee'].includes(role) ? role : 'employee';
 
   const res = await run(
-    'INSERT INTO employees (name, pin, role, created_at) VALUES (?, ?, ?, ?)',
+    'INSERT INTO employees (name, pin, role, created_at) VALUES (?, ?, ?, ?) RETURNING id',
     [name.trim(), cleanPin, validRole, now]
   );
 
@@ -1812,6 +1884,7 @@ export async function createLoyaltyReward({ title, description, points_cost, cat
   const res = await run(`
     INSERT INTO loyalty_rewards (title, description, points_cost, category, image, is_active, created_at)
     VALUES (?, ?, ?, ?, ?, 1, ?)
+    RETURNING id
   `, [title, description || '', Number(points_cost), category || 'Général', image || '', now]);
 
   return { id: res.lastID, title, points_cost: Number(points_cost) };
@@ -1941,17 +2014,72 @@ export async function recordClientVisit({ phone, name, staffName }) {
 // GESTION DES PRODUITS / PLATS (CRUD GÉRANT)
 // ==========================================
 
+function normalizeImageUrl(rawUrl) {
+  const clean = String(rawUrl || '').trim();
+  if (!clean) return '';
+  // Convertir les liens de partage Google Drive (/file/d/ID/view) en URL d'image directe
+  const driveMatch = clean.match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:[^#]*&)?id=)([a-zA-Z0-9_-]+)/i);
+  if (driveMatch && driveMatch[1]) {
+    return `https://drive.google.com/thumbnail?id=${driveMatch[1]}&sz=w1200`;
+  }
+  return clean;
+}
+
+function normalizeProductImages({ image, images, images_json } = {}, fallbackImages = []) {
+  let list = [];
+  if (Array.isArray(images)) {
+    list = images;
+  } else if (typeof images_json === 'string' && images_json.trim()) {
+    try {
+      const parsed = JSON.parse(images_json);
+      if (Array.isArray(parsed)) list = parsed;
+    } catch {}
+  }
+
+  const combined = [...list];
+  if (image && String(image).trim()) {
+    const main = normalizeImageUrl(image);
+    if (main && !combined.map(normalizeImageUrl).includes(main)) {
+      combined.unshift(main);
+    }
+  }
+
+  const cleaned = Array.from(
+    new Set(combined.map((item) => normalizeImageUrl(item)).filter(Boolean))
+  );
+
+  if (cleaned.length > 0) {
+    return cleaned;
+  }
+  return fallbackImages.length > 0
+    ? fallbackImages.map(normalizeImageUrl).filter(Boolean)
+    : ['https://images.unsplash.com/photo-1555507036-ab1f4038808a?w=1080'];
+}
+
+function formatProduct(row) {
+  if (!row) return row;
+  const images = normalizeProductImages(row);
+  return {
+    ...row,
+    image: row.image || images[0],
+    images,
+    images_json: JSON.stringify(images)
+  };
+}
+
 export async function getAllProducts({ onlyAvailable = false } = {}) {
   let query = 'SELECT * FROM products';
   if (onlyAvailable) {
     query += ' WHERE is_available = 1';
   }
   query += ' ORDER BY id ASC';
-  return await all(query);
+  const rows = await all(query);
+  return (rows || []).map(formatProduct);
 }
 
 export async function getProductById(id) {
-  return await get('SELECT * FROM products WHERE id = ?', [id]);
+  const row = await get('SELECT * FROM products WHERE id = ?', [id]);
+  return row ? formatProduct(row) : row;
 }
 
 export async function getProductCategories() {
@@ -1962,7 +2090,7 @@ export async function getProductCategories() {
 export async function addProductCategory(name) {
   const cleanName = (name || '').trim();
   if (!cleanName) throw new Error('Le nom de la catégorie est obligatoire');
-  await run('INSERT OR IGNORE INTO product_categories (name) VALUES (?)', [cleanName]);
+  await run('INSERT INTO product_categories (name) VALUES (?) ON CONFLICT (name) DO NOTHING', [cleanName]);
   return getProductCategories();
 }
 
@@ -1987,12 +2115,12 @@ export async function deleteProductCategory(id) {
 export async function getProductSubcategories(categoryName = null) {
   if (categoryName) {
     const rows = await all(
-      'SELECT id, category_name, name, COALESCE(theme, "") as theme, COALESCE(image, "") as image, created_at FROM product_subcategories WHERE category_name = ? ORDER BY id ASC',
+      "SELECT id, category_name, name, COALESCE(theme, '') as theme, COALESCE(image, '') as image, created_at FROM product_subcategories WHERE category_name = ? ORDER BY id ASC",
       [categoryName.trim()]
     );
     return rows || [];
   }
-  const rows = await all('SELECT id, category_name, name, COALESCE(theme, "") as theme, COALESCE(image, "") as image, created_at FROM product_subcategories ORDER BY id ASC');
+  const rows = await all("SELECT id, category_name, name, COALESCE(theme, '') as theme, COALESCE(image, '') as image, created_at FROM product_subcategories ORDER BY id ASC");
   return rows || [];
 }
 
@@ -2005,12 +2133,12 @@ export async function addProductSubcategory(categoryName, name, theme = '', imag
     throw new Error('La catégorie parente et le nom de la sous-catégorie sont obligatoires');
   }
   await run(
-    'INSERT OR IGNORE INTO product_subcategories (category_name, name, theme, image) VALUES (?, ?, ?, ?)',
+    'INSERT INTO product_subcategories (category_name, name, theme, image) VALUES (?, ?, ?, ?) ON CONFLICT (category_name, name) DO NOTHING',
     [cleanCat, cleanName, cleanTheme, cleanImage]
   );
   if (cleanTheme || cleanImage) {
     await run(
-      'UPDATE product_subcategories SET theme = CASE WHEN ? != "" THEN ? ELSE theme END, image = CASE WHEN ? != "" THEN ? ELSE image END WHERE category_name = ? AND name = ?',
+      "UPDATE product_subcategories SET theme = CASE WHEN ? != '' THEN ? ELSE theme END, image = CASE WHEN ? != '' THEN ? ELSE image END WHERE category_name = ? AND name = ?",
       [cleanTheme, cleanTheme, cleanImage, cleanImage, cleanCat, cleanName]
     );
   }
@@ -2045,7 +2173,7 @@ export async function deleteProductSubcategory(id) {
   return getProductSubcategories();
 }
 
-export async function createProduct({ name, category, subcategory = '', price, description, image, is_available = 1, portions_json, stock_quantity = 10, min_pieces = 0, composition_json = '[]' }) {
+export async function createProduct({ name, category, subcategory = '', price, description, image, images, images_json, is_available = 1, portions_json, stock_quantity = 10, min_pieces = 0, composition_json = '[]' }) {
   if (!name || !price) throw new Error('Le nom et le prix du plat sont obligatoires');
   const now = new Date().toISOString();
   const numPrice = Math.max(500, Number(price)); // Minimum 500 FCFA
@@ -2055,24 +2183,29 @@ export async function createProduct({ name, category, subcategory = '', price, d
   const compositionStr = typeof composition_json === 'string' ? composition_json : JSON.stringify(composition_json || []);
   const cleanCategory = category ? category.trim() : 'Gâteaux';
   const cleanSubcategory = subcategory ? subcategory.trim() : '';
+  const finalImages = normalizeProductImages({ image, images, images_json });
+  const primaryImage = finalImages[0];
+  const imagesStr = JSON.stringify(finalImages);
 
   try {
-    await run('INSERT OR IGNORE INTO product_categories (name) VALUES (?)', [cleanCategory]);
+    await run('INSERT INTO product_categories (name) VALUES (?) ON CONFLICT (name) DO NOTHING', [cleanCategory]);
     if (cleanSubcategory) {
-      await run('INSERT OR IGNORE INTO product_subcategories (category_name, name) VALUES (?, ?)', [cleanCategory, cleanSubcategory]);
+      await run('INSERT INTO product_subcategories (category_name, name) VALUES (?, ?) ON CONFLICT (category_name, name) DO NOTHING', [cleanCategory, cleanSubcategory]);
     }
   } catch (e) {}
 
   const res = await run(`
-    INSERT INTO products (name, category, subcategory, price, description, image, is_available, portions_json, stock_quantity, min_pieces, composition_json, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO products (name, category, subcategory, price, description, image, images_json, is_available, portions_json, stock_quantity, min_pieces, composition_json, created_at, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    RETURNING id
   `, [
     name.trim(),
     cleanCategory,
     cleanSubcategory,
     numPrice,
     description ? description.trim() : '',
-    image ? image.trim() : 'https://images.unsplash.com/photo-1555507036-ab1f4038808a?w=1080',
+    primaryImage,
+    imagesStr,
     is_available ? 1 : 0,
     portionsStr,
     numStock,
@@ -2085,7 +2218,7 @@ export async function createProduct({ name, category, subcategory = '', price, d
   return getProductById(res.lastID);
 }
 
-export async function updateProduct(id, { name, category, subcategory, price, description, image, is_available, portions_json, stock_quantity, min_pieces, composition_json }) {
+export async function updateProduct(id, { name, category, subcategory, price, description, image, images, images_json, is_available, portions_json, stock_quantity, min_pieces, composition_json }) {
   const prod = await getProductById(id);
   if (!prod) throw new Error('Plat introuvable');
 
@@ -2097,10 +2230,16 @@ export async function updateProduct(id, { name, category, subcategory, price, de
   const compositionStr = composition_json !== undefined ? (typeof composition_json === 'string' ? composition_json : JSON.stringify(composition_json)) : (prod.composition_json || '[]');
   const nextCat = category ? category.trim() : prod.category;
   const nextSub = subcategory !== undefined ? subcategory.trim() : (prod.subcategory || '');
+  const hasImagePayload = image !== undefined || images !== undefined || images_json !== undefined;
+  const finalImages = hasImagePayload
+    ? normalizeProductImages({ image, images, images_json }, prod.images || [])
+    : (prod.images || normalizeProductImages(prod));
+  const primaryImage = finalImages[0] || prod.image;
+  const imagesStr = JSON.stringify(finalImages);
 
   try {
     if (nextCat && nextSub) {
-      await run('INSERT OR IGNORE INTO product_subcategories (category_name, name) VALUES (?, ?)', [nextCat, nextSub]);
+      await run('INSERT INTO product_subcategories (category_name, name) VALUES (?, ?) ON CONFLICT (category_name, name) DO NOTHING', [nextCat, nextSub]);
     }
   } catch (e) {}
 
@@ -2111,7 +2250,8 @@ export async function updateProduct(id, { name, category, subcategory, price, de
       subcategory = ?,
       price = ?,
       description = COALESCE(?, description),
-      image = COALESCE(?, image),
+      image = ?,
+      images_json = ?,
       is_available = COALESCE(?, is_available),
       portions_json = ?,
       stock_quantity = ?,
@@ -2125,7 +2265,8 @@ export async function updateProduct(id, { name, category, subcategory, price, de
     nextSub,
     numPrice,
     description !== undefined ? description.trim() : prod.description,
-    image !== undefined ? image.trim() : prod.image,
+    primaryImage,
+    imagesStr,
     is_available !== undefined ? (is_available ? 1 : 0) : prod.is_available,
     portionsStr,
     numStock,
@@ -2288,6 +2429,7 @@ export default {
   updateAdminUserLastLogin,
   initDb,
   createOrder,
+  updatePendingOrder,
   getOrderById,
   getAllOrders,
   cancelOrder,
@@ -2363,7 +2505,7 @@ export default {
 
 export async function getAdminUserByEmail(email) {
   if (!email) return null;
-  const user = await get('SELECT * FROM admin_users WHERE email = ?', [email.trim().toLowerCase()]);
+  const user = await get('SELECT * FROM admin_users WHERE LOWER(email) = LOWER(?)', [email.trim().toLowerCase()]);
   return user || null;
 }
 
@@ -2390,7 +2532,7 @@ export async function createAdminUser({ name, email, password, role = 'employe' 
     throw new Error('Le mot de passe doit comporter au moins 8 caractères');
   }
 
-  const existing = await get('SELECT id FROM admin_users WHERE email = ?', [cleanEmail]);
+  const existing = await get('SELECT id FROM admin_users WHERE LOWER(email) = LOWER(?)', [cleanEmail]);
   if (existing) {
     throw new Error('Un compte utilisateur existe déjà avec cette adresse email');
   }
@@ -2400,7 +2542,7 @@ export async function createAdminUser({ name, email, password, role = 'employe' 
   const now = new Date().toISOString();
 
   const res = await run(
-    'INSERT INTO admin_users (name, email, password_hash, role, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO admin_users (name, email, password_hash, role, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id',
     [cleanName, cleanEmail, hash, validRole, 'active', now, now]
   );
 
@@ -2461,8 +2603,9 @@ export async function updateAdminUserLastLogin(id) {
 export async function getAnnouncementBanner() {
   let banner = await get('SELECT * FROM announcement_banner WHERE id = 1');
   if (!banner) {
-    await run(`INSERT OR IGNORE INTO announcement_banner (id, message, is_permanent, start_date, end_date, text_color, bg_color, is_active)
-      VALUES (1, '✦ OFFRE SPÉCIALE : -10% sur votre commande avec le code « DOUCEUR10 » ✦ Inscription fidélité offerte dès aujourd''hui ✦ Livraison soignée à domicile ✦', 1, '', '', '#FFFFFF', '#3B0764', 1)`);
+    await run(`INSERT INTO announcement_banner (id, message, is_permanent, start_date, end_date, text_color, bg_color, is_active)
+      VALUES (1, '✦ OFFRE SPÉCIALE : -10% sur votre commande avec le code « DOUCEUR10 » ✦ Inscription fidélité offerte dès aujourd''hui ✦ Livraison soignée à domicile ✦', 1, '', '', '#FFFFFF', '#3B0764', 1)
+      ON CONFLICT (id) DO NOTHING`);
     banner = await get('SELECT * FROM announcement_banner WHERE id = 1');
   }
   return banner;
@@ -2514,8 +2657,9 @@ const DEFAULT_NEIGHBORHOODS = [
 export async function getDeliverySettings() {
   let settings = await get('SELECT * FROM delivery_settings WHERE id = 1');
   if (!settings) {
-    await run(`INSERT OR IGNORE INTO delivery_settings (id, price_per_km, min_fee, free_threshold, origin_lat, origin_lng, origin_address, is_active, neighborhoods)
-      VALUES (1, 250, 1000, 50000, 12.3714, -1.5197, 'Atelier Les Douceurs de Lê Ci, Ouagadougou', 1, ?)`, [JSON.stringify(DEFAULT_NEIGHBORHOODS)]);
+    await run(`INSERT INTO delivery_settings (id, price_per_km, min_fee, free_threshold, origin_lat, origin_lng, origin_address, is_active, neighborhoods)
+      VALUES (1, 250, 1000, 50000, 12.3714, -1.5197, 'Atelier Les Douceurs de Lê Ci, Ouagadougou', 1, ?)
+      ON CONFLICT (id) DO NOTHING`, [JSON.stringify(DEFAULT_NEIGHBORHOODS)]);
     settings = await get('SELECT * FROM delivery_settings WHERE id = 1');
   }
   let neighborhoods = DEFAULT_NEIGHBORHOODS;
@@ -2686,6 +2830,9 @@ export async function checkAndResolveRetroactivePayment(orderRow, cleanPhone) {
 export async function updateOrderPaymentInfo(id, { payerName, payerPhone, paymentMethod, ipAddress = null }) {
   const row = await get('SELECT * FROM orders WHERE id = ?', [id]);
   if (!row) throw new Error('Commande non trouvée');
+  if (row.statut !== 'EN_ATTENTE_DE_PAIEMENT') {
+    throw new Error("Cette commande n'est plus en attente de paiement et ne peut plus être modifiée.");
+  }
 
   const cleanPhone = normalizeBurkinaPhone(payerPhone) || (payerPhone ? String(payerPhone).replace(/\D/g, '').slice(-8) : '');
   const cleanNotes = (row.notes || '').replace(/\s*\[Paiement Mobile:[^\]]+\]/g, '');
@@ -2700,7 +2847,7 @@ export async function updateOrderPaymentInfo(id, { payerName, payerPhone, paymen
   if (cleanPhone && cleanPhone.length === 8) {
     try {
       await run(
-        `INSERT OR IGNORE INTO order_payer_numbers (order_id, phone, added_by, added_at, ip_hash) VALUES (?, ?, 'client', ?, ?)`,
+        `INSERT INTO order_payer_numbers (order_id, phone, added_by, added_at, ip_hash) VALUES (?, ?, 'client', ?, ?) ON CONFLICT (order_id, phone) DO NOTHING`,
         [id, cleanPhone, new Date().toISOString(), hashValue(ipAddress)]
       );
     } catch (e) {}

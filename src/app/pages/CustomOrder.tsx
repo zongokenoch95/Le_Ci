@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { motion } from 'motion/react';
 import {
   Cake,
@@ -13,14 +13,18 @@ import {
   Minus,
   Info,
   PhoneCall,
-  MessageCircle
+  MessageCircle,
+  Loader2
 } from 'lucide-react';
 import { ImageWithFallback } from '../components/figma/ImageWithFallback';
 import { useCart } from '../context/CartContext';
-import { getProducts, getProductSubcategories, Product, PortionOption } from '../services/api';
+import { getProducts, getProductSubcategories, uploadImageAsset, Product, PortionOption } from '../services/api';
+import { BIRTHDAY_CAKE_MODELS, WEDDING_CAKE_MODELS } from '../data/cakeModels';
 
 const ASSISTANCE_PHONE = '+22677121289';
 const ASSISTANCE_WHATSAPP = '22677121289';
+const SIGNATURE_ARZANIER_IMAGE =
+  'https://res.cloudinary.com/v3tcser6/image/upload/v1795815511/WhatsApp_Image_2026-10-22_at_10.41.36_2.jpg';
 
 interface CakeCatalogItem {
   id: number | string;
@@ -33,8 +37,8 @@ interface CakeCatalogItem {
   flavorKey?: string;
 }
 
-// Sous-catégories par défaut pour les gâteaux (Point 1 : Anniversaire, Mariage, Autres)
-const defaultCakeSubcategories = ['Anniversaire', 'Mariage', 'Autres'];
+// Les 2 catégories officielles de gâteaux : Anniversaire et Mariage
+const defaultCakeSubcategories = ['Anniversaire', 'Mariage'];
 
 // ============================================================================
 // GRILLES TARIFAIRES OFFICIELLES DES GÂTEAUX D'ANNIVERSAIRE (PAR SAVEUR / TYPE)
@@ -193,91 +197,34 @@ function buildPortionsFromFamily(family: BirthdayCakeFamily): {
   ];
 }
 
-// Catalogue par défaut de la maison Lê Ci
+// Catalogue par défaut de la maison Lê Ci (galerie Cloudinary issue de Google Drive)
 const fallbackCatalogCakes: CakeCatalogItem[] = [
-  {
-    id: 101,
-    name: 'Arzanier (Moringa & Bissap) / Orsia (Riz & Teedo)',
-    image: '/products/gateau_1.jpeg',
-    subcategory: 'Anniversaire',
-    price: 10500,
-    flavorKey: 'arzanier',
-    portions: buildPortionsFromFamily(BIRTHDAY_CAKE_FAMILIES[0]).map(p => ({ label: p.label, price: p.price }))
-  },
-  {
-    id: 102,
-    name: 'Les mokas Vanille chocolat',
-    image: '/products/gateau_2.jpeg',
-    subcategory: 'Anniversaire',
-    price: 8500,
-    flavorKey: 'moka_vanille_chocolat',
-    portions: buildPortionsFromFamily(BIRTHDAY_CAKE_FAMILIES[2]).map(p => ({ label: p.label, price: p.price }))
-  },
-  {
-    id: 103,
-    name: 'Les mokas Vanille fraise ou vanille fruits rouges',
-    image: '/products/gateau_4.jpeg',
-    subcategory: 'Anniversaire',
-    price: 9000,
-    flavorKey: 'moka_vanille_fraise',
-    portions: buildPortionsFromFamily(BIRTHDAY_CAKE_FAMILIES[3]).map(p => ({ label: p.label, price: p.price }))
-  },
-  {
-    id: 104,
-    name: 'Forêt noire / Forêt blanche',
-    image: '/products/gateau_3.jpeg',
-    subcategory: 'Anniversaire',
-    price: 10500,
-    flavorKey: 'foret_noire',
-    portions: buildPortionsFromFamily(BIRTHDAY_CAKE_FAMILIES[4]).map(p => ({ label: p.label, price: p.price }))
-  },
-  {
-    id: 105,
-    name: 'Infini chocolat ou fraisiers',
-    image: '/products/gateau_7.jpeg',
-    subcategory: 'Anniversaire',
-    price: 10500,
-    flavorKey: 'infini_chocolat_fraisier',
-    portions: buildPortionsFromFamily(BIRTHDAY_CAKE_FAMILIES[6]).map(p => ({ label: p.label, price: p.price }))
-  },
-  {
-    id: 106,
-    name: 'Gâteau glacé',
-    image: '/products/gateau_5.jpeg',
-    subcategory: 'Anniversaire',
-    price: 11000,
-    flavorKey: 'gateau_glace',
-    portions: buildPortionsFromFamily(BIRTHDAY_CAKE_FAMILIES[7]).map(p => ({ label: p.label, price: p.price }))
-  },
-  {
-    id: 19,
-    name: 'Pièce Montée d\'Exception & Mariage Prestige',
-    image: '/products/gateau_8.jpeg',
-    subcategory: 'Mariage',
-    price: 30000
-  },
-  {
-    id: 17,
-    name: 'Création Célébration & Événements',
-    image: '/products/gateau_6.jpeg',
-    subcategory: 'Autres',
-    price: 10500,
-    flavorKey: 'arzanier'
-  }
+  ...BIRTHDAY_CAKE_MODELS.map((m) => ({
+    id: m.id,
+    name: m.name,
+    image: m.image,
+    subcategory: 'Anniversaire'
+  })),
+  ...WEDDING_CAKE_MODELS.map((m) => ({
+    id: m.id,
+    name: m.name,
+    image: m.image,
+    subcategory: 'Mariage'
+  }))
 ];
 
-function inferCakeSubcategory(name: string, sub?: string): string {
+function inferCakeSubcategory(name: string, sub?: string, category?: string): string {
   if (sub && sub.trim()) {
     const clean = sub.trim();
-    if (/autre/i.test(clean)) return 'Autres';
-    return clean;
+    if (/mariage/i.test(clean)) return 'Mariage';
+    return 'Anniversaire';
+  }
+  if (category && /mariage/i.test(category)) {
+    return 'Mariage';
   }
   const lower = (name || '').toLowerCase();
   if (lower.includes('mariage') || lower.includes('pièce montée') || lower.includes('piece montee')) {
     return 'Mariage';
-  }
-  if (lower.includes('célébration') || lower.includes('red velvet')) {
-    return 'Autres';
   }
   return 'Anniversaire';
 }
@@ -311,25 +258,39 @@ function inferFlavorKeyFromName(name: string): string | undefined {
   return undefined;
 }
 
+function resolveCakeCategoryFromParam(param: string | null): string | null {
+  if (!param) return null;
+  if (/mariage/i.test(param)) return 'Mariage';
+  if (/anniv/i.test(param)) return 'Anniversaire';
+  return null;
+}
+
 export function CustomOrder() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const categoryParam = searchParams.get('category');
+  const signatureParam = searchParams.get('signature');
+  const isSignatureArzanier = signatureParam?.toLowerCase() === 'arzanier';
   const { addToCart } = useCart();
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Point 1 : Catégorie de gâteau (Anniversaire, Mariage, Autres)
+  // Catégorie déterminée automatiquement selon le choix cliqué (Anniversaire ou Mariage)
   const [cakeCategories, setCakeCategories] = useState<string[]>(defaultCakeSubcategories);
-  const [cakeSubcatThemes, setCakeSubcatThemes] = useState<Record<string, { theme?: string; image?: string }>>({});
-  const [selectedCakeCategory, setSelectedCakeCategory] = useState<string>('Anniversaire');
-  const [customEventPrecision, setCustomEventPrecision] = useState<string>('');
+  const [selectedCakeCategory, setSelectedCakeCategory] = useState<string>(
+    () => (isSignatureArzanier ? 'Anniversaire' : resolveCakeCategoryFromParam(categoryParam) || 'Anniversaire')
+  );
 
   // Point 2 : Catalogue de gâteaux en fonction de la catégorie
   const [allCakes, setAllCakes] = useState<CakeCatalogItem[]>(fallbackCatalogCakes);
   const [modelType, setModelType] = useState<'catalog' | 'upload'>('catalog');
   const [selectedCatalogCake, setSelectedCatalogCake] = useState<string>(fallbackCatalogCakes[0].name);
   const [uploadedImagePreview, setUploadedImagePreview] = useState<string | null>(null);
+  const [uploadingModelImage, setUploadingModelImage] = useState(false);
 
-  // Point 3 : Taille & Saveur (aucune option cochée par défaut)
-  const [selectedFlavorKey, setSelectedFlavorKey] = useState<string>('');
+  // Point 3 : Taille & Saveur (aucune option cochée par défaut, sauf mode Signature Arzanier)
+  const [selectedFlavorKey, setSelectedFlavorKey] = useState<string>(
+    () => (isSignatureArzanier ? 'arzanier' : '')
+  );
   const [customFlavorText, setCustomFlavorText] = useState('');
   const [selectedPortionId, setSelectedPortionId] = useState<string>('');
 
@@ -344,6 +305,7 @@ export function CustomOrder() {
   const [suppEdibleImage, setSuppEdibleImage] = useState<boolean>(false);
   const [suppNonEdibleImage, setSuppNonEdibleImage] = useState<boolean>(false);
   const [printImagePreview, setPrintImagePreview] = useState<string | null>(null);
+  const [uploadingPrintImage, setUploadingPrintImage] = useState(false);
   const [printImageNotes, setPrintImageNotes] = useState<string>('');
   const [suppAlcohol, setSuppAlcohol] = useState<boolean>(false);
   const [suppSugarPaste, setSuppSugarPaste] = useState<boolean>(false);
@@ -362,21 +324,10 @@ export function CustomOrder() {
           getProductSubcategories('Gâteaux').catch(() => [])
         ]);
 
-        const mergedSubcats: string[] = [];
-        const themesMap: Record<string, { theme?: string; image?: string }> = {};
-        if (Array.isArray(subcatsData) && subcatsData.length > 0) {
-          for (const s of subcatsData) {
-            if (s.name && !mergedSubcats.includes(s.name)) {
-              mergedSubcats.push(s.name);
-            }
-            if (s.name) {
-              themesMap[s.name] = { theme: s.theme || '', image: s.image || '' };
-            }
-          }
-        }
-        if (mergedSubcats.length === 0) {
-          mergedSubcats.push(...defaultCakeSubcategories);
-        }
+        const mergedSubcats: string[] = [...defaultCakeSubcategories];
+        const filteredSubcatsData = Array.isArray(subcatsData)
+          ? subcatsData.filter((s) => s.name && !/autre/i.test(s.name))
+          : [];
 
         const combinedCakes: CakeCatalogItem[] = [...fallbackCatalogCakes];
         if (Array.isArray(productsData) && productsData.length > 0) {
@@ -391,14 +342,11 @@ export function CustomOrder() {
                   portions = JSON.parse(p.portions_json);
                 } catch (e) { }
               }
-              const sub = inferCakeSubcategory(p.name, p.subcategory);
-              if (sub && !mergedSubcats.includes(sub)) {
-                mergedSubcats.push(sub);
-              }
+              const sub = inferCakeSubcategory(p.name, p.subcategory, p.category);
               return {
                 id: p.id,
                 name: p.name,
-                image: p.image || '/products/gateau_1.jpeg',
+                image: p.image || fallbackCatalogCakes[0].image,
                 subcategory: sub,
                 description: p.description || '',
                 price: p.price,
@@ -428,30 +376,33 @@ export function CustomOrder() {
           }
         }
 
-        if (Array.isArray(subcatsData)) {
-          for (const s of subcatsData) {
-            if (s.image && s.name) {
-              const modelName = s.theme ? `${s.name} — ${s.theme}` : `Modèle ${s.name}`;
-              const alreadyInCatalog = combinedCakes.some(
-                (c) => c.subcategory.toLowerCase() === s.name.toLowerCase() && c.image === s.image
-              );
-              if (!alreadyInCatalog) {
-                combinedCakes.push({
-                  id: `subcat-model-${s.id}`,
-                  name: modelName,
-                  image: s.image,
-                  subcategory: s.name,
-                  description: s.theme || ''
-                });
-              }
+        for (const s of filteredSubcatsData) {
+          if (s.image && s.name) {
+            const mappedSub = /mariage/i.test(s.name) ? 'Mariage' : 'Anniversaire';
+            const modelName = s.theme ? `${mappedSub} — ${s.theme}` : `Modèle ${mappedSub}`;
+            const alreadyInCatalog = combinedCakes.some(
+              (c) => c.subcategory.toLowerCase() === mappedSub.toLowerCase() && c.image === s.image
+            );
+            if (!alreadyInCatalog) {
+              combinedCakes.push({
+                id: `subcat-model-${s.id}`,
+                name: modelName,
+                image: s.image,
+                subcategory: mappedSub,
+                description: s.theme || ''
+              });
             }
           }
         }
 
         setAllCakes(combinedCakes);
-        setCakeSubcatThemes(themesMap);
         setCakeCategories(mergedSubcats);
-        if (mergedSubcats.length > 0 && !mergedSubcats.includes(selectedCakeCategory)) {
+        const requestedFromUrl = resolveCakeCategoryFromParam(categoryParam);
+        const targetCat = requestedFromUrl || selectedCakeCategory;
+        const matchedCat = mergedSubcats.find((c) => c.toLowerCase() === targetCat.toLowerCase());
+        if (matchedCat) {
+          setSelectedCakeCategory(matchedCat);
+        } else {
           setSelectedCakeCategory(mergedSubcats[0]);
         }
       } catch (err) {
@@ -461,9 +412,21 @@ export function CustomOrder() {
     loadCakeData();
   }, []);
 
-  const isWeddingCategory = /mariage/i.test(selectedCakeCategory);
+  useEffect(() => {
+    if (isSignatureArzanier) {
+      setSelectedCakeCategory('Anniversaire');
+      setSelectedFlavorKey('arzanier');
+      return;
+    }
+    const requested = resolveCakeCategoryFromParam(categoryParam);
+    if (!requested) return;
+    const matched = cakeCategories.find((c) => c.toLowerCase() === requested.toLowerCase()) || requested;
+    setSelectedCakeCategory(matched);
+  }, [categoryParam, cakeCategories, isSignatureArzanier]);
 
-  // Gâteaux filtrés selon la catégorie sélectionnée au Point 1
+  const isWeddingCategory = !isSignatureArzanier && /mariage/i.test(selectedCakeCategory);
+
+  // Gâteaux filtrés selon la catégorie sélectionnée
   const cakesForSelectedCategory = allCakes.filter(
     (c) => c.subcategory.toLowerCase() === selectedCakeCategory.toLowerCase()
   );
@@ -474,12 +437,12 @@ export function CustomOrder() {
       if (!stillExists) {
         const firstCake = cakesForSelectedCategory[0];
         setSelectedCatalogCake(firstCake.name);
-        if (firstCake.flavorKey) {
+        if (firstCake.flavorKey && !isSignatureArzanier) {
           setSelectedFlavorKey(firstCake.flavorKey);
         }
       }
     }
-  }, [selectedCakeCategory, allCakes]);
+  }, [selectedCakeCategory, allCakes, isSignatureArzanier]);
 
   const setSingleError = (key: string, msg: string, elementId: string) => {
     setFieldErrors({ [key]: msg });
@@ -537,13 +500,11 @@ export function CustomOrder() {
     : weddingFormat === 'gateaux_separes' && separateCakePortionId === 'plus-20';
 
   // Résumé de la commande jusqu'à la taille du gâteau (> 20 parts) pour l'assistance WhatsApp
-  const eventLabelForSummary =
-    /autre/i.test(selectedCakeCategory) && customEventPrecision.trim()
-      ? `${selectedCakeCategory} (${customEventPrecision.trim()})`
-      : selectedCakeCategory;
+  const eventLabelForSummary = selectedCakeCategory;
 
-  const modelDisplayForSummary =
-    modelType === 'catalog'
+  const modelDisplayForSummary = isSignatureArzanier
+    ? 'La saveur Arzanier'
+    : modelType === 'catalog'
       ? selectedCatalogCake
       : uploadedImagePreview
         ? 'Photo personnalisée fournie'
@@ -590,84 +551,47 @@ export function CustomOrder() {
   const cakeSupplementsTotal = edibleImageCost + nonEdibleImageCost + alcoholCost + sugarPasteCost;
   const cakeItemPriceForCart = baseCakePrice + cakeSupplementsTotal;
 
-  // Gestion de l'upload d'image avec compression automatique pour ne jamais bloquer la création de commande
-  const compressAndSetImage = (file: File, onLoaded: (dataUrl: string) => void) => {
-    if (file.size > 8 * 1024 * 1024) {
-      alert("L'image est trop lourde (maximum 8 Mo)");
+  // Upload direct Cloudinary (avec repli automatique sur compression locale)
+  const processClientImageUpload = async (
+    file: File,
+    onLoaded: (url: string) => void,
+    setBusy: (busy: boolean) => void
+  ) => {
+    if (file.size > 10 * 1024 * 1024) {
+      alert("L'image est trop lourde (maximum 10 Mo)");
       return;
     }
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const rawDataUrl = reader.result as string;
-      const img = new Image();
-      img.onload = () => {
-        try {
-          const maxDim = 900;
-          let width = img.width;
-          let height = img.height;
-          if (width > maxDim || height > maxDim) {
-            if (width > height) {
-              height = Math.round((height * maxDim) / width);
-              width = maxDim;
-            } else {
-              width = Math.round((width * maxDim) / height);
-              height = maxDim;
-            }
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.drawImage(img, 0, 0, width, height);
-            onLoaded(canvas.toDataURL('image/jpeg', 0.8));
-            return;
-          }
-        } catch (err) {
-          console.warn('Fallback image upload sans compression:', err);
-        }
-        onLoaded(rawDataUrl);
-      };
-      img.onerror = () => onLoaded(rawDataUrl);
-      img.src = rawDataUrl;
-    };
-    reader.readAsDataURL(file);
+    setBusy(true);
+    try {
+      const res = await uploadImageAsset(file, 'client');
+      if (res?.url) {
+        onLoaded(res.url);
+      }
+    } catch {
+      alert("Impossible d'importer l'image pour le moment. Veuillez réessayer.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (file) {
-      compressAndSetImage(file, setUploadedImagePreview);
+      processClientImageUpload(file, setUploadedImagePreview, setUploadingModelImage);
     }
   };
 
   const handlePrintImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (file) {
-      compressAndSetImage(file, setPrintImagePreview);
+      processClientImageUpload(file, setPrintImagePreview, setUploadingPrintImage);
     }
   };
 
   // Validation & Ajout au panier avec redirection vers /panier
   const handleAddToCartAndProceed = () => {
-    if (!selectedFlavorKey) {
-      setSingleError(
-        'flavorSelection',
-        'Veuillez sélectionner la saveur de votre gâteau.',
-        'field-customFlavorSection'
-      );
-      return;
-    }
-
-    if (selectedFlavorKey === 'custom' && !customFlavorText.trim()) {
-      setSingleError(
-        'customFlavorText',
-        'Veuillez préciser la saveur personnalisée souhaitée.',
-        'field-customFlavorText'
-      );
-      return;
-    }
-
     if (isWeddingCategory) {
       if (weddingFormat === 'piece_montee' && !currentWeddingTierOption) {
         setSingleError(
@@ -694,6 +618,26 @@ export function CustomOrder() {
       return;
     }
 
+    if (!isSignatureArzanier) {
+      if (!selectedFlavorKey) {
+        setSingleError(
+          'flavorSelection',
+          'Veuillez sélectionner la saveur de votre gâteau.',
+          'field-customFlavorSection'
+        );
+        return;
+      }
+
+      if (selectedFlavorKey === 'custom' && !customFlavorText.trim()) {
+        setSingleError(
+          'customFlavorText',
+          'Veuillez préciser la saveur personnalisée souhaitée.',
+          'field-customFlavorText'
+        );
+        return;
+      }
+    }
+
     setFieldErrors({});
     setIsSubmitting(true);
 
@@ -706,7 +650,11 @@ export function CustomOrder() {
     const chosenSupplementsList = [
       suppEdibleImage ? `Image comestible (+${SUPPLEMENT_PRICES.edibleImage.toLocaleString('fr-FR')} F)` : '',
       suppNonEdibleImage ? `Image non comestible (+${SUPPLEMENT_PRICES.nonEdibleImage.toLocaleString('fr-FR')} F)` : '',
-      (suppEdibleImage || suppNonEdibleImage) && printImagePreview ? 'Image à imprimer fournie' : '',
+      (suppEdibleImage || suppNonEdibleImage) && printImagePreview
+        ? /^https?:\/\//i.test(printImagePreview)
+          ? `Image à imprimer fournie (${printImagePreview})`
+          : 'Image à imprimer fournie'
+        : '',
       (suppEdibleImage || suppNonEdibleImage) && printImageNotes.trim()
         ? `Info image à imprimer: « ${printImageNotes.trim()} »`
         : '',
@@ -716,21 +664,23 @@ export function CustomOrder() {
         : ''
     ].filter(Boolean);
 
-    const chosenCakeImage =
-      modelType === 'catalog'
-        ? selectedCakeObj?.image || '/products/gateau_1.jpeg'
-        : uploadedImagePreview || '/products/gateau_1.jpeg';
+    const chosenCakeImage = isSignatureArzanier
+      ? SIGNATURE_ARZANIER_IMAGE
+      : modelType === 'catalog'
+        ? selectedCakeObj?.image || 'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894778/logo.webp'
+        : uploadedImagePreview || 'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894778/logo.webp';
 
-    const catalogModelLabel =
-      modelType === 'catalog'
+    const catalogModelLabel = isSignatureArzanier
+      ? 'La saveur Arzanier'
+      : modelType === 'catalog'
         ? selectedCatalogCake
         : uploadedImagePreview
           ? 'Photo personnalisée importée'
           : 'Modèle sur-mesure';
 
     const customDetailsList = [
-      `Catégorie: ${eventLabelForSummary}`,
-      `Modèle: ${modelDisplayForSummary}`,
+      isSignatureArzanier ? 'Création signature: La saveur Arzanier' : `Catégorie: ${eventLabelForSummary}`,
+      !isSignatureArzanier ? `Modèle: ${modelDisplayForSummary}` : '',
       `Format/Taille: ${portionLabel} (${baseCakePrice.toLocaleString('fr-FR')} F)`,
       `Saveur: ${flavorDisplayForSummary}`,
       chosenSupplementsList.length > 0 ? `Suppléments: ${chosenSupplementsList.join(', ')}` : 'Sans supplément',
@@ -742,7 +692,7 @@ export function CustomOrder() {
     addToCart(
       {
         id: `custom-cake-${Date.now()}`,
-        name: `Gâteau ${selectedCakeCategory} — ${catalogModelLabel}`,
+        name: isSignatureArzanier ? 'La saveur Arzanier' : `Gâteau ${selectedCakeCategory} — ${catalogModelLabel}`,
         price: `${cakeItemPriceForCart.toLocaleString('fr-FR')} FCFA`,
         numericPrice: cakeItemPriceForCart,
         image: chosenCakeImage,
@@ -769,243 +719,323 @@ export function CustomOrder() {
           className="text-center mb-10"
         >
           <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold bg-purple-100 text-[#581C87] uppercase tracking-wider mb-3">
-            <Cake size={13} /> Confection Sur-Mesure
+            <Cake size={13} />{' '}
+            {isSignatureArzanier
+              ? 'Création Signature'
+              : isWeddingCategory
+                ? 'Gâteau de Mariage'
+                : "Gâteau d'Anniversaire"}
           </span>
           <h1 className="text-3xl sm:text-5xl font-extrabold text-gray-900 tracking-tight">
-            Personnalisation de Gâteau
+            {isSignatureArzanier
+              ? 'La saveur Arzanier'
+              : isWeddingCategory
+                ? 'Gâteau de Mariage Sur-Mesure'
+                : "Gâteau d'Anniversaire Sur-Mesure"}
           </h1>
           <p className="text-sm sm:text-base text-gray-600 max-w-xl mx-auto font-light mt-2 leading-relaxed">
-            Configurez votre gâteau étape par étape : catégorie, modèle, taille & saveur, suppléments et message à inscrire.
+            {isSignatureArzanier
+              ? 'Choisissez la taille de votre gâteau, vos suppléments optionnels et le message à inscrire.'
+              : 'Configurez votre gâteau étape par étape : taille, saveur, modèle du catalogue, suppléments et message à inscrire.'}
           </p>
         </motion.div>
 
         <div className="space-y-8">
           {/* ========================================================================= */}
-          {/* POINT 1 : CATÉGORIE DE GÂTEAU (INCHANGÉ)                                  */}
+          {/* POINT 1 : TAILLE DU GÂTEAU                                                */}
           {/* ========================================================================= */}
-          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-purple-100 shadow-sm">
-            <h3 className="text-base sm:text-lg font-extrabold text-gray-900 mb-2 flex items-center gap-2">
+          <div
+            id="field-customPortionSection"
+            className="bg-white rounded-3xl p-6 sm:p-8 border border-purple-100 shadow-sm space-y-4"
+          >
+            <h3 className="text-base sm:text-lg font-extrabold text-gray-900 flex items-center gap-2">
               <span className="w-6 h-6 rounded-full bg-purple-100 text-[#581C87] text-xs font-black flex items-center justify-center">
                 1
               </span>
-              Catégorie de gâteau
+              {isWeddingCategory ? 'Taille / Format du Gâteau de Mariage' : 'Taille du gâteau'}
             </h3>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              {cakeCategories.map((catName) => {
-                const isSelected = selectedCakeCategory === catName;
-                const subMeta = cakeSubcatThemes[catName];
-                return (
-                  <button
-                    key={catName}
-                    type="button"
-                    onClick={() => {
-                      setSelectedCakeCategory(catName);
-                      setModelType('catalog');
-                    }}
-                    className={`py-4 px-5 rounded-2xl border-2 font-extrabold text-sm transition-all cursor-pointer flex items-center justify-between text-left ${isSelected
-                      ? 'border-[#581C87] bg-[#581C87] text-white shadow-lg shadow-purple-900/25 scale-[1.01]'
-                      : 'border-gray-200 bg-white text-gray-800 hover:border-purple-300 hover:bg-purple-50/40'
-                      }`}
-                  >
-                    <div className="min-w-0 pr-2">
-                      <span className="block">{catName}</span>
-                      {subMeta?.theme && (
-                        <span
-                          className={`block text-[11px] font-medium truncate mt-0.5 ${isSelected ? 'text-purple-200' : 'text-gray-500'
-                            }`}
-                        >
-                          {subMeta.theme}
+            {fieldErrors.portionSelection && (
+              <p className="text-xs text-red-600 font-bold mb-3 flex items-center gap-1.5">
+                <AlertCircle size={13} className="shrink-0" />
+                <span>{fieldErrors.portionSelection}</span>
+              </p>
+            )}
+            {isWeddingCategory ? (
+              <div className="space-y-6">
+                <div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
+                    <label
+                      onClick={() => setWeddingFormat('piece_montee')}
+                      className={`p-4 rounded-xl border transition cursor-pointer flex items-center gap-3 ${weddingFormat === 'piece_montee'
+                        ? 'border-[#581C87] bg-purple-50/70 shadow-xs'
+                        : 'border-gray-200 bg-white hover:border-purple-200'
+                        }`}
+                    >
+                      <input
+                        type="radio"
+                        name="weddingFormatRadio"
+                        checked={weddingFormat === 'piece_montee'}
+                        onChange={() => setWeddingFormat('piece_montee')}
+                        className="w-4 h-4 accent-[#581C87] cursor-pointer shrink-0"
+                      />
+                      <div>
+                        <div className="font-extrabold text-sm text-gray-900">Pièces montées (2 à 5 étages)</div>
+                        <div className="text-[11px] text-gray-500">De 30 000 FCFA à 200 000 FCFA</div>
+                      </div>
+                    </label>
+
+                    <label
+                      onClick={() => setWeddingFormat('gateaux_separes')}
+                      className={`p-4 rounded-xl border transition cursor-pointer flex items-center gap-3 ${weddingFormat === 'gateaux_separes'
+                        ? 'border-[#581C87] bg-purple-50/70 shadow-xs'
+                        : 'border-gray-200 bg-white hover:border-purple-200'
+                        }`}
+                    >
+                      <input
+                        type="radio"
+                        name="weddingFormatRadio"
+                        checked={weddingFormat === 'gateaux_separes'}
+                        onChange={() => setWeddingFormat('gateaux_separes')}
+                        className="w-4 h-4 accent-[#581C87] cursor-pointer shrink-0"
+                      />
+                      <div>
+                        <div className="font-extrabold text-sm text-gray-900">Gâteaux séparés</div>
+                        <div className="text-[11px] text-gray-500">À partir de 8 parts par gâteau et 3 gâteaux</div>
+                      </div>
+                    </label>
+                  </div>
+
+                  {weddingFormat === 'piece_montee' ? (
+                    <div className="space-y-4">
+                      {[2, 3, 4, 5].map((tierNum) => {
+                        const tierOptions = WEDDING_TIERED_OPTIONS.filter((o) => o.tiers === tierNum);
+                        return (
+                          <div key={tierNum} className="p-4 rounded-2xl bg-purple-50/40 border border-purple-100 space-y-2.5">
+                            <div className="text-xs font-black uppercase tracking-wider text-[#581C87]">
+                              Pièce montée — {tierNum} étages
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                              {tierOptions.map((opt) => {
+                                const isSelected = selectedWeddingTierOptionId === opt.id;
+                                return (
+                                  <label
+                                    key={opt.id}
+                                    onClick={() => {
+                                      setSelectedWeddingTierOptionId(opt.id);
+                                      clearFieldError('portionSelection');
+                                    }}
+                                    className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${isSelected
+                                      ? 'border-[#581C87] bg-white shadow-sm ring-2 ring-[#581C87]/20'
+                                      : 'border-gray-200 hover:border-purple-200 bg-white/80'
+                                      }`}
+                                  >
+                                    <div className="flex items-center gap-2">
+                                      <input
+                                        type="radio"
+                                        name="weddingTierOption"
+                                        checked={isSelected}
+                                        onChange={() => setSelectedWeddingTierOptionId(opt.id)}
+                                        className="w-4 h-4 accent-[#581C87] cursor-pointer"
+                                      />
+                                      <span className="font-bold text-xs text-gray-900">{opt.optionLabel}</span>
+                                    </div>
+                                    <span className="font-black text-xs text-[#C20A0A]">
+                                      {opt.price.toLocaleString('fr-FR')} F
+                                    </span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="p-5 rounded-2xl bg-purple-50/40 border border-purple-100 space-y-5">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-purple-100">
+                        <div>
+                          <span className="block text-xs sm:text-sm font-extrabold text-gray-900">
+                            Nombre de gâteaux séparés (minimum 3 gâteaux)
+                          </span>
+                          <span className="text-[11px] text-gray-500">
+                            Nous prenons à partir de 8 parts pour chaque gâteau et 3 gâteaux minimum.
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 bg-white border border-[#F8BE40] rounded-full px-3 py-1 self-start sm:self-center">
+                          <button
+                            type="button"
+                            onClick={() => setSeparateCakesCount((c) => Math.max(3, c - 1))}
+                            disabled={separateCakesCount <= 3}
+                            className="p-1 text-[#581C87] disabled:opacity-30 cursor-pointer"
+                          >
+                            <Minus size={15} />
+                          </button>
+                          <span className="px-3 font-black text-sm text-[#581C87]">
+                            {separateCakesCount} gâteaux
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setSeparateCakesCount((c) => c + 1)}
+                            className="p-1 text-[#581C87] cursor-pointer"
+                          >
+                            <Plus size={15} />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-extrabold text-gray-800 mb-2.5">
+                          Nombre de parts par gâteau (à partir de 8 parts) :
+                        </label>
+                        <div className="space-y-2">
+                          {separateWeddingPortionOptions.map((opt) => {
+                            const isSelected = currentSeparateWeddingPortion?.id === opt.id;
+                            const isOptPlus20 = opt.id === 'plus-20';
+                            const totalForAllCakes = opt.price * Math.max(3, separateCakesCount);
+                            return (
+                              <label
+                                key={opt.id}
+                                onClick={() => {
+                                  setSeparateCakePortionId(opt.id);
+                                  clearFieldError('portionSelection');
+                                }}
+                                className={`p-3.5 px-4 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${isSelected
+                                  ? 'border-[#581C87] bg-white shadow-xs ring-2 ring-[#581C87]/15'
+                                  : 'border-gray-200 hover:border-purple-200 bg-white/80'
+                                  }`}
+                              >
+                                <div className="flex items-center gap-3">
+                                  <input
+                                    type="radio"
+                                    name="separateWeddingPortion"
+                                    checked={isSelected}
+                                    onChange={() => setSeparateCakePortionId(opt.id)}
+                                    className="w-4 h-4 accent-[#581C87] cursor-pointer"
+                                  />
+                                  <div>
+                                    <span className="font-extrabold text-xs sm:text-sm text-gray-900">
+                                      {opt.label} / gâteau
+                                    </span>
+                                    {!isOptPlus20 && (
+                                      <span className="text-xs text-gray-500 ml-2">
+                                        ({opt.price.toLocaleString('fr-FR')} F × {separateCakesCount} gâteaux)
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                                {!isOptPlus20 && (
+                                  <span className="font-black text-[#C20A0A] text-sm shrink-0">
+                                    {totalForAllCakes.toLocaleString('fr-FR')} FCFA
+                                  </span>
+                                )}
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Note officielle NB pour les gâteaux de mariage */}
+                <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-900">
+                  <Info size={16} className="text-amber-600 shrink-0 mt-0.5" />
+                  <span className="font-semibold">
+                    NB : Ces prix peuvent changer en fonction du décor et d'autres paramètres.
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {birthdayPortionsOptions.map((opt) => {
+                  const isSelected = currentBirthdayPortion?.id === opt.id;
+                  const isOptPlus20 = opt.id === 'plus-20';
+                  return (
+                    <label
+                      key={opt.id}
+                      onClick={() => {
+                        setSelectedPortionId(opt.id);
+                        clearFieldError('portionSelection');
+                      }}
+                      className={`p-3.5 px-4 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${isSelected
+                        ? 'border-[#581C87] bg-purple-50/60 shadow-xs'
+                        : 'border-gray-200 hover:border-purple-200 bg-white'
+                        }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="radio"
+                          name="cakePortion"
+                          checked={isSelected}
+                          onChange={() => setSelectedPortionId(opt.id)}
+                          className="w-4 h-4 accent-[#581C87] cursor-pointer"
+                        />
+                        <span className="font-extrabold text-sm text-gray-900">{opt.label}</span>
+                      </div>
+                      {!isOptPlus20 && (
+                        <span className="font-black text-[#C20A0A] text-sm shrink-0">
+                          {opt.price.toLocaleString('fr-FR')} FCFA
                         </span>
                       )}
-                    </div>
-                    {isSelected && (
-                      <div className="w-5 h-5 rounded-full bg-white text-[#581C87] flex items-center justify-center shrink-0">
-                        <Check size={12} strokeWidth={3} />
-                      </div>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
 
-            {/autre/i.test(selectedCakeCategory) && (
+            {/* Encadré d'assistance directe (WhatsApp & Appel téléphonique) lorsque "+ de 20 parts" est choisi */}
+            {isPlus20Selected && (
               <motion.div
                 initial={{ opacity: 0, y: -5 }}
                 animate={{ opacity: 1, y: 0 }}
-                className="mt-4 pt-4 border-t border-purple-100"
+                className="mt-4 p-5 rounded-2xl bg-purple-50/80 border-2 border-[#581C87]/30 space-y-4"
               >
-                <label className="block text-xs font-bold text-gray-700 mb-1.5">
-                  Précisez l'événement (optionnel)
-                </label>
-                <input
-                  type="text"
-                  value={customEventPrecision}
-                  onChange={(e) => setCustomEventPrecision(e.target.value)}
-                  placeholder="Ex : Baptême, Fête d'entreprise, Remise de diplôme..."
-                  className="w-full px-4 py-3 rounded-2xl border border-gray-200 focus:border-[#581C87] focus:ring-2 focus:ring-purple-200 outline-none text-sm bg-white"
-                />
+                <div>
+                  <h5 className="text-xs sm:text-sm font-extrabold text-[#581C87]">
+                    Commande de gâteau au-delà de 20 parts
+                  </h5>
+                  <p className="text-xs text-gray-600 mt-1">
+                    Contactez directement notre assistance par WhatsApp ou par appel téléphonique.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <a
+                    href={whatsappAssistanceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="py-3.5 px-5 rounded-lg bg-[#25D366] hover:bg-[#1ebe57] text-white font-extrabold text-xs sm:text-sm shadow-md transition flex items-center justify-center gap-2"
+                  >
+                    <span>WhatsApp</span>
+                  </a>
+
+                  <a
+                    href={phoneAssistanceUrl}
+                    className="py-3.5 px-5 rounded-lg bg-[#581C87] hover:bg-[#6B21A8] text-white font-extrabold text-xs sm:text-sm shadow-md transition flex items-center justify-center gap-2"
+                  >
+                    <span>Appel téléphonique</span>
+                  </a>
+                </div>
               </motion.div>
             )}
           </div>
 
           {/* ========================================================================= */}
-          {/* POINT 2 : CATALOGUE DE GÂTEAUX EN FONCTION DE LA CATÉGORIE (INCHANGÉ)     */}
+          {/* POINT 2 : SAVEUR DU GÂTEAU (MASQUÉ EN MODE SIGNATURE ARZANIER)            */}
           {/* ========================================================================= */}
-          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-purple-100 shadow-sm">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+          {!isSignatureArzanier && (
+            <div
+              id="field-customFlavorSection"
+              className="bg-white rounded-3xl p-6 sm:p-8 border border-purple-100 shadow-sm space-y-4"
+            >
               <h3 className="text-base sm:text-lg font-extrabold text-gray-900 flex items-center gap-2">
                 <span className="w-6 h-6 rounded-full bg-purple-100 text-[#581C87] text-xs font-black flex items-center justify-center">
                   2
                 </span>
-                Catalogue de gâteaux — {selectedCakeCategory} *
-              </h3>
-              <span className="text-xs font-bold text-[#581C87] bg-purple-50 px-3 py-1 rounded-full">
-                {cakesForSelectedCategory.length} modèle{cakesForSelectedCategory.length > 1 ? 's' : ''} disponible{cakesForSelectedCategory.length > 1 ? 's' : ''}
-              </span>
-            </div>
-            <p className="text-xs text-gray-500 mb-5 font-light">
-              Sélectionnez un modèle de gâteau ou chargez une photo du gâteau que vous aimeriez avoir.
-            </p>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
-              <button
-                type="button"
-                onClick={() => setModelType('catalog')}
-                className={`py-3 px-4 rounded-xl border-2 text-xs sm:text-sm font-bold transition cursor-pointer flex items-center justify-center gap-2 ${modelType === 'catalog'
-                  ? 'bg-[#581C87] border-[#581C87] text-white shadow-md'
-                  : 'bg-purple-50/70 border-purple-200 text-gray-700 hover:bg-purple-100/60'
-                  }`}
-              >
-                <Sparkles size={15} />
-                <span>Catalogue « {selectedCakeCategory} »</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setModelType('upload')}
-                className={`py-3 px-4 rounded-xl border-2 text-xs sm:text-sm font-bold transition cursor-pointer flex items-center justify-center gap-2 ${modelType === 'upload'
-                  ? 'bg-[#581C87] border-[#581C87] text-white shadow-md'
-                  : 'bg-purple-50/70 border-purple-200 text-gray-700 hover:bg-purple-100/60'
-                  }`}
-              >
-                <Upload size={15} />
-                <span>Charger ma propre photo</span>
-              </button>
-            </div>
-
-            {modelType === 'catalog' && (
-              <>
-                {cakesForSelectedCategory.length > 0 ? (
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                    {cakesForSelectedCategory.map((cake) => {
-                      const isSelected = selectedCatalogCake === cake.name;
-                      return (
-                        <div
-                          key={cake.id}
-                          onClick={() => {
-                            setSelectedCatalogCake(cake.name);
-                            if (cake.flavorKey) {
-                              setSelectedFlavorKey(cake.flavorKey);
-                            }
-                          }}
-                          className={`group relative rounded-none overflow-hidden border-2 cursor-pointer transition-all bg-white ${isSelected
-                            ? 'border-[#C20A0A] shadow-lg ring-2 ring-[#C20A0A]/25 scale-[1.01]'
-                            : 'border-gray-200 hover:border-purple-200'
-                            }`}
-                        >
-                          <div className="relative aspect-square w-full overflow-hidden bg-gray-100">
-                            <ImageWithFallback
-                              src={cake.image}
-                              alt={cake.name}
-                              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                            />
-                            {isSelected && (
-                              <div className="absolute top-2.5 right-2.5 w-6 h-6 rounded-full bg-[#C20A0A] text-white flex items-center justify-center shadow-md">
-                                <Check size={14} strokeWidth={3} />
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <div className="text-center py-8 bg-purple-50/40 rounded-2xl border border-purple-100 p-6">
-                    <p className="text-xs text-gray-600 font-medium mb-3">
-                      Aucun modèle pré-enregistré dans la sous-catégorie « {selectedCakeCategory} » pour le moment.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={() => setModelType('upload')}
-                      className="px-5 py-2.5 rounded-lg bg-[#581C87] text-white text-xs font-bold hover:bg-[#6B21A8] transition cursor-pointer"
-                    >
-                      Importer une photo de modèle
-                    </button>
-                  </div>
-                )}
-              </>
-            )}
-
-            {modelType === 'upload' && (
-              <div className="border-2 border-dashed border-purple-200 rounded-3xl p-8 text-center hover:bg-purple-50/30 transition">
-                {uploadedImagePreview ? (
-                  <div className="flex flex-col items-center">
-                    <img
-                      src={uploadedImagePreview}
-                      alt="Aperçu photo gâteau"
-                      className="w-48 h-48 object-cover rounded-2xl shadow-md border-2 border-[#581C87] mb-4"
-                    />
-                    <label
-                      htmlFor="cake-photo-upload"
-                      className="px-4 py-2 rounded-lg bg-purple-100 text-[#581C87] hover:bg-purple-200 text-xs font-bold cursor-pointer transition"
-                    >
-                      Changer de photo
-                    </label>
-                  </div>
-                ) : (
-                  <label htmlFor="cake-photo-upload" className="cursor-pointer block">
-                    <div className="w-16 h-16 rounded-full bg-purple-100 text-[#581C87] flex items-center justify-center mx-auto mb-3">
-                      <Upload size={24} />
-                    </div>
-                    <span className="block font-bold text-sm text-gray-900">
-                      Cliquez pour téléverser votre photo de gâteau
-                    </span>
-                    <span className="block text-xs text-gray-500 font-light mt-1">
-                      Formats acceptés : JPG, PNG, WEBP (Max 5 Mo)
-                    </span>
-                  </label>
-                )}
-                <input
-                  id="cake-photo-upload"
-                  type="file"
-                  accept="image/*"
-                  onChange={handleImageUpload}
-                  className="hidden"
-                />
-              </div>
-            )}
-          </div>
-
-          {/* ========================================================================= */}
-          {/* POINT 3 : TAILLE ET SAVEUR                                                */}
-          {/* ========================================================================= */}
-          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-purple-100 shadow-sm space-y-8">
-            <div>
-              <h3 className="text-base sm:text-lg font-extrabold text-gray-900 flex items-center gap-2">
-                <span className="w-6 h-6 rounded-full bg-purple-100 text-[#581C87] text-xs font-black flex items-center justify-center">
-                  3
-                </span>
-                Taille et saveur
-              </h3>
-            </div>
-
-            {/* --------------------------------------------------------------------- */}
-            {/* 3A. SAVEUR DU GÂTEAU (PUCES RADIO, UNIQUEMENT LE NOM SANS PARTS/PRIX) */}
-            {/* --------------------------------------------------------------------- */}
-            <div>
-              <h4 id="field-customFlavorSection" className="text-sm sm:text-base font-extrabold text-gray-900 mb-3">
                 Saveur du gâteau
-              </h4>
+              </h3>
+
               {fieldErrors.flavorSelection && (
                 <p className="text-xs text-red-600 font-bold mb-2.5 flex items-center gap-1.5">
                   <AlertCircle size={13} className="shrink-0" />
@@ -1116,299 +1146,165 @@ export function CustomOrder() {
                 </motion.div>
               )}
             </div>
+          )}
 
-            {/* --------------------------------------------------------------------- */}
-            {/* 3B. TAILLE DU GÂTEAU (AVEC PUCES RADIO & ASSISTANCE POUR + DE 20 PARTS) */}
-            {/* --------------------------------------------------------------------- */}
-            <div id="field-customPortionSection" className="pt-6 border-t border-purple-100">
-              {fieldErrors.portionSelection && (
-                <p className="text-xs text-red-600 font-bold mb-3 flex items-center gap-1.5">
-                  <AlertCircle size={13} className="shrink-0" />
-                  <span>{fieldErrors.portionSelection}</span>
-                </p>
-              )}
-              {isWeddingCategory ? (
-                <div className="space-y-6">
-                  <div>
-                    <h4 className="text-sm sm:text-base font-extrabold text-gray-900 mb-3">
-                      Taille / Format du Gâteau de Mariage
-                    </h4>
+          {/* ========================================================================= */}
+          {/* POINT 3 : CHOIX DU CATALOGUE (MASQUÉ EN MODE SIGNATURE ARZANIER)          */}
+          {/* ========================================================================= */}
+          {!isSignatureArzanier && (
+            <div className="bg-white rounded-3xl p-6 sm:p-8 border border-purple-100 shadow-sm">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
+                <h3 className="text-base sm:text-lg font-extrabold text-gray-900 flex items-center gap-2">
+                  <span className="w-6 h-6 rounded-full bg-purple-100 text-[#581C87] text-xs font-black flex items-center justify-center">
+                    3
+                  </span>
+                  Catalogue de gâteaux — {selectedCakeCategory} *
+                </h3>
+                <span className="text-xs font-bold text-[#581C87] bg-purple-50 px-3 py-1 rounded-full">
+                  {cakesForSelectedCategory.length} modèle{cakesForSelectedCategory.length > 1 ? 's' : ''} disponible{cakesForSelectedCategory.length > 1 ? 's' : ''}
+                </span>
+              </div>
+              <p className="text-xs text-gray-500 mb-5 font-light">
+                Sélectionnez un modèle de gâteau ou chargez une photo du gâteau que vous aimeriez avoir.
+              </p>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-5">
-                      <label
-                        onClick={() => setWeddingFormat('piece_montee')}
-                        className={`p-4 rounded-xl border transition cursor-pointer flex items-center gap-3 ${weddingFormat === 'piece_montee'
-                          ? 'border-[#581C87] bg-purple-50/70 shadow-xs'
-                          : 'border-gray-200 bg-white hover:border-purple-200'
-                          }`}
-                      >
-                        <input
-                          type="radio"
-                          name="weddingFormatRadio"
-                          checked={weddingFormat === 'piece_montee'}
-                          onChange={() => setWeddingFormat('piece_montee')}
-                          className="w-4 h-4 accent-[#581C87] cursor-pointer shrink-0"
-                        />
-                        <div>
-                          <div className="font-extrabold text-sm text-gray-900">Pièces montées (2 à 5 étages)</div>
-                          <div className="text-[11px] text-gray-500">De 30 000 FCFA à 200 000 FCFA</div>
-                        </div>
-                      </label>
+              <input
+                id="cake-photo-upload"
+                type="file"
+                accept="image/*"
+                onChange={handleImageUpload}
+                className="hidden"
+              />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
+                <button
+                  type="button"
+                  onClick={() => setModelType('catalog')}
+                  className={`py-3 px-4 rounded-xl border-2 text-xs sm:text-sm font-bold transition cursor-pointer flex items-center justify-center gap-2 ${modelType === 'catalog'
+                    ? 'bg-[#581C87] border-[#581C87] text-white shadow-md'
+                    : 'bg-purple-50/70 border-purple-200 text-gray-700 hover:bg-purple-100/60'
+                    }`}
+                >
+                  <Sparkles size={15} />
+                  <span>Choisir dans la galerie de modèles</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModelType('upload');
+                    if (!uploadedImagePreview) {
+                      document.getElementById('cake-photo-upload')?.click();
+                    }
+                  }}
+                  className={`py-3 px-4 rounded-xl border-2 text-xs sm:text-sm font-bold transition cursor-pointer flex items-center justify-center gap-2 ${modelType === 'upload'
+                    ? 'bg-[#581C87] border-[#581C87] text-white shadow-md'
+                    : 'bg-purple-50/70 border-purple-200 text-gray-700 hover:bg-purple-100/60'
+                    }`}
+                >
+                  <Upload size={15} />
+                  <span>Charger votre propre modèle</span>
+                </button>
+              </div>
 
-                      <label
-                        onClick={() => setWeddingFormat('gateaux_separes')}
-                        className={`p-4 rounded-xl border transition cursor-pointer flex items-center gap-3 ${weddingFormat === 'gateaux_separes'
-                          ? 'border-[#581C87] bg-purple-50/70 shadow-xs'
-                          : 'border-gray-200 bg-white hover:border-purple-200'
-                          }`}
-                      >
-                        <input
-                          type="radio"
-                          name="weddingFormatRadio"
-                          checked={weddingFormat === 'gateaux_separes'}
-                          onChange={() => setWeddingFormat('gateaux_separes')}
-                          className="w-4 h-4 accent-[#581C87] cursor-pointer shrink-0"
-                        />
-                        <div>
-                          <div className="font-extrabold text-sm text-gray-900">Gâteaux séparés</div>
-                          <div className="text-[11px] text-gray-500">À partir de 8 parts par gâteau et 3 gâteaux</div>
-                        </div>
-                      </label>
-                    </div>
-
-                    {weddingFormat === 'piece_montee' ? (
-                      <div className="space-y-4">
-                        {[2, 3, 4, 5].map((tierNum) => {
-                          const tierOptions = WEDDING_TIERED_OPTIONS.filter((o) => o.tiers === tierNum);
+              {modelType === 'catalog' && (
+                <>
+                  {cakesForSelectedCategory.length > 0 ? (
+                    <div className="max-h-[680px] sm:max-h-[780px] overflow-y-scroll pr-2 [scrollbar-gutter:stable] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-purple-50 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-thumb]:bg-purple-300 hover:[&::-webkit-scrollbar-thumb]:bg-[#581C87] [&::-webkit-scrollbar-thumb]:rounded-full">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                        {cakesForSelectedCategory.map((cake) => {
+                          const isSelected = selectedCatalogCake === cake.name;
                           return (
-                            <div key={tierNum} className="p-4 rounded-2xl bg-purple-50/40 border border-purple-100 space-y-2.5">
-                              <div className="text-xs font-black uppercase tracking-wider text-[#581C87]">
-                                Pièce montée — {tierNum} étages
-                              </div>
-                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                                {tierOptions.map((opt) => {
-                                  const isSelected = selectedWeddingTierOptionId === opt.id;
-                                  return (
-                                    <label
-                                      key={opt.id}
-                                      onClick={() => {
-                                        setSelectedWeddingTierOptionId(opt.id);
-                                        clearFieldError('portionSelection');
-                                      }}
-                                      className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${isSelected
-                                        ? 'border-[#581C87] bg-white shadow-sm ring-2 ring-[#581C87]/20'
-                                        : 'border-gray-200 hover:border-purple-200 bg-white/80'
-                                        }`}
-                                    >
-                                      <div className="flex items-center gap-2">
-                                        <input
-                                          type="radio"
-                                          name="weddingTierOption"
-                                          checked={isSelected}
-                                          onChange={() => setSelectedWeddingTierOptionId(opt.id)}
-                                          className="w-4 h-4 accent-[#581C87] cursor-pointer"
-                                        />
-                                        <span className="font-bold text-xs text-gray-900">{opt.optionLabel}</span>
-                                      </div>
-                                      <span className="font-black text-xs text-[#C20A0A]">
-                                        {opt.price.toLocaleString('fr-FR')} F
-                                      </span>
-                                    </label>
-                                  );
-                                })}
+                            <div
+                              key={cake.id}
+                              onClick={() => {
+                                setSelectedCatalogCake(cake.name);
+                                if (cake.flavorKey) {
+                                  setSelectedFlavorKey(cake.flavorKey);
+                                }
+                              }}
+                              className={`group relative rounded-none overflow-hidden border-2 cursor-pointer transition-all bg-white ${isSelected
+                                ? 'border-[#C20A0A] shadow-lg ring-2 ring-[#C20A0A]/25 scale-[1.01]'
+                                : 'border-gray-200 hover:border-purple-200'
+                                }`}
+                            >
+                              <div className="relative aspect-square w-full overflow-hidden bg-gray-100">
+                                <ImageWithFallback
+                                  src={cake.image}
+                                  alt={cake.name}
+                                  className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                                />
+                                {isSelected && (
+                                  <div className="absolute top-2.5 right-2.5 w-6 h-6 rounded-full bg-[#C20A0A] text-white flex items-center justify-center shadow-md">
+                                    <Check size={14} strokeWidth={3} />
+                                  </div>
+                                )}
                               </div>
                             </div>
                           );
                         })}
                       </div>
-                    ) : (
-                      <div className="p-5 rounded-2xl bg-purple-50/40 border border-purple-100 space-y-5">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-purple-100">
-                          <div>
-                            <span className="block text-xs sm:text-sm font-extrabold text-gray-900">
-                              Nombre de gâteaux séparés (minimum 3 gâteaux)
-                            </span>
-                            <span className="text-[11px] text-gray-500">
-                              Nous prenons à partir de 8 parts pour chaque gâteau et 3 gâteaux minimum.
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2 bg-white border border-[#F8BE40] rounded-full px-3 py-1 self-start sm:self-center">
-                            <button
-                              type="button"
-                              onClick={() => setSeparateCakesCount((c) => Math.max(3, c - 1))}
-                              disabled={separateCakesCount <= 3}
-                              className="p-1 text-[#581C87] disabled:opacity-30 cursor-pointer"
-                            >
-                              <Minus size={15} />
-                            </button>
-                            <span className="px-3 font-black text-sm text-[#581C87]">
-                              {separateCakesCount} gâteaux
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setSeparateCakesCount((c) => c + 1)}
-                              className="p-1 text-[#581C87] cursor-pointer"
-                            >
-                              <Plus size={15} />
-                            </button>
-                          </div>
-                        </div>
-
-                        <div>
-                          <label className="block text-xs font-extrabold text-gray-800 mb-2.5">
-                            Nombre de parts par gâteau (à partir de 8 parts) :
-                          </label>
-                          <div className="space-y-2">
-                            {separateWeddingPortionOptions.map((opt) => {
-                              const isSelected = currentSeparateWeddingPortion?.id === opt.id;
-                              const isOptPlus20 = opt.id === 'plus-20';
-                              const totalForAllCakes = opt.price * Math.max(3, separateCakesCount);
-                              return (
-                                <label
-                                  key={opt.id}
-                                  onClick={() => {
-                                    setSeparateCakePortionId(opt.id);
-                                    clearFieldError('portionSelection');
-                                  }}
-                                  className={`p-3.5 px-4 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${isSelected
-                                    ? 'border-[#581C87] bg-white shadow-xs ring-2 ring-[#581C87]/15'
-                                    : 'border-gray-200 hover:border-purple-200 bg-white/80'
-                                    }`}
-                                >
-                                  <div className="flex items-center gap-3">
-                                    <input
-                                      type="radio"
-                                      name="separateWeddingPortion"
-                                      checked={isSelected}
-                                      onChange={() => setSeparateCakePortionId(opt.id)}
-                                      className="w-4 h-4 accent-[#581C87] cursor-pointer"
-                                    />
-                                    <div>
-                                      <span className="font-extrabold text-xs sm:text-sm text-gray-900">
-                                        {opt.label} / gâteau
-                                      </span>
-                                      {!isOptPlus20 && (
-                                        <span className="text-xs text-gray-500 ml-2">
-                                          ({opt.price.toLocaleString('fr-FR')} F × {separateCakesCount} gâteaux)
-                                        </span>
-                                      )}
-                                    </div>
-                                  </div>
-                                  {!isOptPlus20 && (
-                                    <span className="font-black text-[#C20A0A] text-sm shrink-0">
-                                      {totalForAllCakes.toLocaleString('fr-FR')} FCFA
-                                    </span>
-                                  )}
-                                </label>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Note officielle NB pour les gâteaux de mariage */}
-                  <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-2.5 text-xs text-amber-900">
-                    <Info size={16} className="text-amber-600 shrink-0 mt-0.5" />
-                    <span className="font-semibold">
-                      NB : Ces prix peuvent changer en fonction du décor et d'autres paramètres.
-                    </span>
-                  </div>
-                </div>
-              ) : (
-                <div>
-                  <h4 className="text-sm sm:text-base font-extrabold text-gray-900 mb-3">
-                    Taille du gâteau
-                  </h4>
-
-                  <div className="space-y-2.5">
-                    {birthdayPortionsOptions.map((opt) => {
-                      const isSelected = currentBirthdayPortion?.id === opt.id;
-                      const isOptPlus20 = opt.id === 'plus-20';
-                      return (
-                        <label
-                          key={opt.id}
-                          onClick={() => {
-                            setSelectedPortionId(opt.id);
-                            clearFieldError('portionSelection');
-                          }}
-                          className={`p-3.5 px-4 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${isSelected
-                            ? 'border-[#581C87] bg-purple-50/60 shadow-xs'
-                            : 'border-gray-200 hover:border-purple-200 bg-white'
-                            }`}
-                        >
-                          <div className="flex items-center gap-3">
-                            <input
-                              type="radio"
-                              name="cakePortion"
-                              checked={isSelected}
-                              onChange={() => setSelectedPortionId(opt.id)}
-                              className="w-4 h-4 accent-[#581C87] cursor-pointer"
-                            />
-                            <span className="font-extrabold text-sm text-gray-900">{opt.label}</span>
-                          </div>
-                          {!isOptPlus20 && (
-                            <span className="font-black text-[#C20A0A] text-sm shrink-0">
-                              {opt.price.toLocaleString('fr-FR')} FCFA
-                            </span>
-                          )}
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
+                    </div>
+                  ) : (
+                    <div className="text-center py-8 bg-purple-50/40 rounded-2xl border border-purple-100 p-6">
+                      <p className="text-xs text-gray-600 font-medium mb-3">
+                        Aucun modèle pré-enregistré dans la sous-catégorie « {selectedCakeCategory} » pour le moment.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setModelType('upload');
+                          document.getElementById('cake-photo-upload')?.click();
+                        }}
+                        className="px-5 py-2.5 rounded-lg bg-[#581C87] text-white text-xs font-bold hover:bg-[#6B21A8] transition cursor-pointer"
+                      >
+                        Charger votre propre modèle
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
 
-              {/* Encadré d'assistance directe (WhatsApp & Appel téléphonique) lorsque "+ de 20 parts" est choisi */}
-              {isPlus20Selected && (
-                <motion.div
-                  initial={{ opacity: 0, y: -5 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  className="mt-4 p-5 rounded-2xl bg-purple-50/80 border-2 border-[#581C87]/30 space-y-4"
-                >
-                  <div>
-                    <h5 className="text-xs sm:text-sm font-extrabold text-[#581C87]">
-                      Commande de gâteau au-delà de 20 parts
-                    </h5>
-                    <p className="text-xs text-gray-600 mt-1">
-                      Contactez directement notre assistance par WhatsApp ou par appel téléphonique.
-                    </p>
-                  </div>
-
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <a
-                      href={whatsappAssistanceUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="py-3.5 px-5 rounded-lg bg-[#25D366] hover:bg-[#1ebe57] text-white font-extrabold text-xs sm:text-sm shadow-md transition flex items-center justify-center gap-2"
-                    >
-
-                      <span>WhatsApp</span>
-                    </a>
-
-                    <a
-                      href={phoneAssistanceUrl}
-                      className="py-3.5 px-5 rounded-lg bg-[#581C87] hover:bg-[#6B21A8] text-white font-extrabold text-xs sm:text-sm shadow-md transition flex items-center justify-center gap-2"
-                    >
-
-                      <span>Appel téléphonique</span>
-                    </a>
-                  </div>
-                </motion.div>
+              {modelType === 'upload' && (
+                <div className="border-2 border-dashed border-purple-200 rounded-3xl p-8 text-center hover:bg-purple-50/30 transition">
+                  {uploadedImagePreview ? (
+                    <div className="flex flex-col items-center">
+                      <img
+                        src={uploadedImagePreview}
+                        alt="Aperçu photo gâteau"
+                        className="w-48 h-48 object-cover rounded-2xl shadow-md border-2 border-[#581C87] mb-4"
+                      />
+                      <label
+                        htmlFor="cake-photo-upload"
+                        className="px-4 py-2 rounded-lg bg-purple-100 text-[#581C87] hover:bg-purple-200 text-xs font-bold cursor-pointer transition"
+                      >
+                        Changer de photo
+                      </label>
+                    </div>
+                  ) : (
+                    <label htmlFor="cake-photo-upload" className={`cursor-pointer block ${uploadingModelImage ? 'pointer-events-none opacity-70' : ''}`}>
+                      <div className="w-16 h-16 rounded-full bg-purple-100 text-[#581C87] flex items-center justify-center mx-auto mb-3">
+                        {uploadingModelImage ? <Loader2 size={24} className="animate-spin" /> : <Upload size={24} />}
+                      </div>
+                      <span className="block font-bold text-sm text-gray-900">
+                        {uploadingModelImage ? 'Envoi de votre photo en cours...' : 'Cliquez pour choisir votre modèle dans votre galerie'}
+                      </span>
+                      <span className="block text-xs text-gray-500 font-light mt-1">
+                        Formats acceptés : JPG, PNG, WEBP (Max 10 Mo)
+                      </span>
+                    </label>
+                  )}
+                </div>
               )}
             </div>
-          </div>
+          )}
 
           {/* ========================================================================= */}
-          {/* POINT 4 : SUPPLÉMENT (OPTIONNEL)                                          */}
+          {/* POINT 4 (OU 2 EN MODE ARZANIER) : SUPPLÉMENT (OPTIONNEL)                 */}
           {/* ========================================================================= */}
           <div className="bg-white rounded-3xl p-6 sm:p-8 border border-purple-100 shadow-sm space-y-4">
             <div>
               <h3 className="text-base sm:text-lg font-extrabold text-gray-900 flex items-center gap-2">
                 <span className="w-6 h-6 rounded-full bg-purple-100 text-[#581C87] text-xs font-black flex items-center justify-center">
-                  4
+                  {isSignatureArzanier ? 2 : 4}
                 </span>
                 Supplément (optionnel)
               </h3>
@@ -1416,7 +1312,54 @@ export function CustomOrder() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {/* Images comestibles : 5 000 F (exclusif avec Images non comestibles) */}
+              {/* 1. Pâte à sucre : 2 500 F / part */}
+              <label
+                className={`p-3.5 px-4 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${suppSugarPaste
+                  ? 'border-[#581C87] bg-purple-50/70 shadow-xs'
+                  : 'border-gray-200 hover:border-purple-200 bg-white'
+                  }`}
+              >
+                <div className="flex items-center gap-3">
+                  <input
+                    type="checkbox"
+                    checked={suppSugarPaste}
+                    onChange={(e) => setSuppSugarPaste(e.target.checked)}
+                    className="w-4 h-4 accent-[#581C87] rounded cursor-pointer"
+                  />
+                  <div>
+                    <span className="block text-xs sm:text-sm font-bold text-gray-900">
+                      Pâte à sucre
+                    </span>
+                    <span className="block text-[11px] text-gray-500">
+                      2 500 F × {effectivePartsCount} parts
+                    </span>
+                  </div>
+                </div>
+                <span className="text-xs font-black text-[#C20A0A] shrink-0">
+                  +{(SUPPLEMENT_PRICES.sugarPastePerPart * effectivePartsCount).toLocaleString('fr-FR')} FCFA
+                </span>
+              </label>
+
+              {/* 2. Alcool : 1 000 F */}
+              <label
+                className={`p-3.5 px-4 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${suppAlcohol
+                  ? 'border-[#581C87] bg-purple-50/70 shadow-xs'
+                  : 'border-gray-200 hover:border-purple-200 bg-white'
+                  }`}
+              >
+                <div className="flex items-center gap-3">
+                  <input
+                    type="checkbox"
+                    checked={suppAlcohol}
+                    onChange={(e) => setSuppAlcohol(e.target.checked)}
+                    className="w-4 h-4 accent-[#581C87] rounded cursor-pointer"
+                  />
+                  <span className="text-xs sm:text-sm font-bold text-gray-900">Alcool</span>
+                </div>
+                <span className="text-xs font-black text-[#C20A0A] shrink-0">+1 000 FCFA</span>
+              </label>
+
+              {/* 3. Images comestibles : 5 000 F (exclusif avec Images non comestibles) */}
               <label
                 className={`p-3.5 px-4 rounded-xl border transition-all flex items-center justify-between gap-3 ${suppNonEdibleImage
                   ? 'border-gray-200 bg-gray-100/70 opacity-50 cursor-not-allowed'
@@ -1452,7 +1395,7 @@ export function CustomOrder() {
                 <span className="text-xs font-black text-[#C20A0A] shrink-0">+5 000 FCFA</span>
               </label>
 
-              {/* Images non comestibles : 1 500 F (exclusif avec Images comestibles) */}
+              {/* 4. Images non comestibles : 1 500 F (exclusif avec Images comestibles) */}
               <label
                 className={`p-3.5 px-4 rounded-xl border transition-all flex items-center justify-between gap-3 ${suppEdibleImage
                   ? 'border-gray-200 bg-gray-100/70 opacity-50 cursor-not-allowed'
@@ -1486,53 +1429,6 @@ export function CustomOrder() {
                   </div>
                 </div>
                 <span className="text-xs font-black text-[#C20A0A] shrink-0">+1 500 FCFA</span>
-              </label>
-
-              {/* Alcool : 1 000 F */}
-              <label
-                className={`p-3.5 px-4 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${suppAlcohol
-                  ? 'border-[#581C87] bg-purple-50/70 shadow-xs'
-                  : 'border-gray-200 hover:border-purple-200 bg-white'
-                  }`}
-              >
-                <div className="flex items-center gap-3">
-                  <input
-                    type="checkbox"
-                    checked={suppAlcohol}
-                    onChange={(e) => setSuppAlcohol(e.target.checked)}
-                    className="w-4 h-4 accent-[#581C87] rounded cursor-pointer"
-                  />
-                  <span className="text-xs sm:text-sm font-bold text-gray-900">Alcool</span>
-                </div>
-                <span className="text-xs font-black text-[#C20A0A] shrink-0">+1 000 FCFA</span>
-              </label>
-
-              {/* Pâte à sucre : 2 500 F / part */}
-              <label
-                className={`p-3.5 px-4 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-3 ${suppSugarPaste
-                  ? 'border-[#581C87] bg-purple-50/70 shadow-xs'
-                  : 'border-gray-200 hover:border-purple-200 bg-white'
-                  }`}
-              >
-                <div className="flex items-center gap-3">
-                  <input
-                    type="checkbox"
-                    checked={suppSugarPaste}
-                    onChange={(e) => setSuppSugarPaste(e.target.checked)}
-                    className="w-4 h-4 accent-[#581C87] rounded cursor-pointer"
-                  />
-                  <div>
-                    <span className="block text-xs sm:text-sm font-bold text-gray-900">
-                      Pâte à sucre
-                    </span>
-                    <span className="block text-[11px] text-gray-500">
-                      2 500 F × {effectivePartsCount} parts
-                    </span>
-                  </div>
-                </div>
-                <span className="text-xs font-black text-[#C20A0A] shrink-0">
-                  +{(SUPPLEMENT_PRICES.sugarPastePerPart * effectivePartsCount).toLocaleString('fr-FR')} FCFA
-                </span>
               </label>
             </div>
 
@@ -1578,14 +1474,18 @@ export function CustomOrder() {
                     ) : (
                       <label
                         htmlFor="cake-print-image-upload"
-                        className="flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-[#F8BE40] bg-white hover:bg-[#FDF6EC] transition cursor-pointer text-center"
+                        className={`flex flex-col items-center justify-center p-4 rounded-xl border-2 border-dashed border-[#F8BE40] bg-white hover:bg-[#FDF6EC] transition cursor-pointer text-center ${uploadingPrintImage ? 'pointer-events-none opacity-70' : ''}`}
                       >
-                        <Upload size={18} className="text-[#2B1204] mb-1" />
+                        {uploadingPrintImage ? (
+                          <Loader2 size={18} className="text-[#2B1204] mb-1 animate-spin" />
+                        ) : (
+                          <Upload size={18} className="text-[#2B1204] mb-1" />
+                        )}
                         <span className="text-xs font-bold text-[#2B1204]">
-                          Importer une image
+                          {uploadingPrintImage ? 'Envoi en cours...' : 'Importer une image'}
                         </span>
                         <span className="text-[10px] text-[#2B1204]/60 mt-0.5">
-                          PNG, JPG jusqu’à 8 Mo
+                          PNG, JPG jusqu’à 10 Mo
                         </span>
                       </label>
                     )}
@@ -1620,12 +1520,12 @@ export function CustomOrder() {
           </div>
 
           {/* ========================================================================= */}
-          {/* POINT 5 : MESSAGE À ÉCRIRE SUR LE GÂTEAU                                  */}
+          {/* POINT 5 (OU 3 EN MODE ARZANIER) : MESSAGE À ÉCRIRE SUR LE GÂTEAU          */}
           {/* ========================================================================= */}
           <div className="bg-white rounded-3xl p-6 sm:p-8 border border-purple-100 shadow-sm">
             <h3 className="text-base sm:text-lg font-extrabold text-gray-900 mb-2 flex items-center gap-2">
               <span className="w-6 h-6 rounded-full bg-purple-100 text-[#581C87] text-xs font-black flex items-center justify-center">
-                5
+                {isSignatureArzanier ? 3 : 5}
               </span>
               Message à écrire sur le gâteau
             </h3>

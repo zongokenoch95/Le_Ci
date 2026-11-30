@@ -138,6 +138,34 @@ export async function createOrder(data: {
   return created;
 }
 
+export async function updatePendingOrder(id: string, data: {
+  customerName: string;
+  customerPhone?: string;
+  customerEmail?: string;
+  loyaltyPhone?: string;
+  items: OrderItem[];
+  montantTotal: number;
+  modePaiement?: string;
+  notes?: string;
+  deliveryType?: 'livraison' | 'sur_place';
+  deliveryFee?: number;
+  hasGreetingCard?: boolean;
+  discountAmount?: number;
+}): Promise<Order> {
+  const res = await fetch(`${API_BASE}/orders/${id}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data)
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    const error: any = new Error(err.error || 'Erreur lors de la mise à jour de la commande');
+    error.status = res.status;
+    throw error;
+  }
+  return res.json();
+}
+
 export async function getOrder(id: string): Promise<Order> {
   const res = await fetch(`${API_BASE}/orders/${id}`);
   if (!res.ok) throw new Error('Commande introuvable');
@@ -800,6 +828,8 @@ export interface Product {
   price: number;
   description?: string;
   image?: string;
+  images?: string[];
+  images_json?: string;
   is_available: number | boolean;
   created_at?: string;
   updated_at?: string;
@@ -976,6 +1006,8 @@ export async function createProduct(data: {
   price: number;
   description?: string;
   image?: string;
+  images?: string[];
+  images_json?: string;
   is_available?: boolean | number;
   portions_json?: string;
   stock_quantity?: number;
@@ -1235,4 +1267,133 @@ export async function calculateDeliveryFee(data: {
   });
   if (!res.ok) throw new Error('Erreur calcul frais livraison');
   return res.json();
+}
+
+// ==========================================
+// CLOUDINARY — UPLOAD DIRECT & OPTIMISATION CDN
+// ==========================================
+
+export interface UploadStatusResponse {
+  configured: boolean;
+  provider: 'cloudinary' | 'local_fallback';
+}
+
+export interface UploadedImageResult {
+  url: string;
+  storage: 'cloudinary' | 'local_fallback';
+}
+
+export async function getUploadStatus(): Promise<UploadStatusResponse> {
+  try {
+    const res = await fetch(`${API_BASE}/uploads/status`);
+    if (!res.ok) return { configured: false, provider: 'local_fallback' };
+    return res.json();
+  } catch {
+    return { configured: false, provider: 'local_fallback' };
+  }
+}
+
+export function optimizeCloudinaryUrl(url: string): string {
+  const clean = String(url || '').trim();
+  if (!clean.includes('res.cloudinary.com') || !clean.includes('/image/upload/')) {
+    return clean;
+  }
+  if (clean.includes('/image/upload/f_auto') || clean.includes('/image/upload/q_auto')) {
+    return clean;
+  }
+  return clean.replace('/image/upload/', '/image/upload/f_auto,q_auto,c_limit,w_1200/');
+}
+
+export function compressImageFileToDataUrl(file: File, maxDim = 1200, quality = 0.82): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const rawDataUrl = String(reader.result || '');
+      if (!rawDataUrl) {
+        reject(new Error('Lecture image vide'));
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        try {
+          let width = img.width;
+          let height = img.height;
+          if (width > maxDim || height > maxDim) {
+            if (width > height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.drawImage(img, 0, 0, width, height);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+            return;
+          }
+        } catch {
+          // fallback raw
+        }
+        resolve(rawDataUrl);
+      };
+      img.onerror = () => resolve(rawDataUrl);
+      img.src = rawDataUrl;
+    };
+    reader.onerror = () => reject(new Error('Erreur lecture fichier image'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function uploadImageAsset(
+  file: File,
+  scope: 'admin' | 'client' = 'client'
+): Promise<UploadedImageResult> {
+  const signEndpoint =
+    scope === 'admin' ? `${API_BASE}/admin/uploads/sign` : `${API_BASE}/uploads/sign-client`;
+  const headers: HeadersInit =
+    scope === 'admin' ? authHeaders() : { 'Content-Type': 'application/json' };
+
+  try {
+    const signRes = await fetch(signEndpoint, { method: 'POST', headers });
+    if (signRes.ok) {
+      const sig = await signRes.json();
+      if (sig?.configured && sig?.uploadUrl && sig?.signature && sig?.apiKey) {
+        const form = new FormData();
+        form.append('file', file);
+        form.append('api_key', String(sig.apiKey));
+        form.append('timestamp', String(sig.timestamp));
+        form.append('signature', String(sig.signature));
+        form.append('folder', String(sig.folder));
+        if (sig.tags) {
+          form.append('tags', String(sig.tags));
+        }
+
+        const cloudRes = await fetch(String(sig.uploadUrl), {
+          method: 'POST',
+          body: form
+        });
+        if (!cloudRes.ok) {
+          const errJson = await cloudRes.json().catch(() => ({}));
+          throw new Error(errJson?.error?.message || 'Échec upload Cloudinary');
+        }
+        const cloudData = await cloudRes.json();
+        if (cloudData?.secure_url) {
+          return {
+            url: optimizeCloudinaryUrl(String(cloudData.secure_url)),
+            storage: 'cloudinary'
+          };
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Upload Cloudinary non disponible, bascule sur compression locale :', err);
+  }
+
+  const dataUrl = await compressImageFileToDataUrl(file);
+  return { url: dataUrl, storage: 'local_fallback' };
 }

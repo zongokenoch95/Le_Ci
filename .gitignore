@@ -37,3 +37,7 @@ cloudflared.exe
 tunnel_runner.mjs
 
 .agents/mcp_config.json
+
+# Maquettes et captures locales non utilisées en production (médias sur Cloudinary)
+img/
+Screenshot_*.jpg

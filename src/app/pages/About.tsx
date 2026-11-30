@@ -54,7 +54,7 @@ export function About() {
 
             <div className="relative aspect-4/3 rounded-3xl overflow-hidden shadow-2xl group">
               <img
-                src="/tarte-cover.png"
+                src="https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894797/tarte-cover.webp"
                 alt="Création gourmande signature Les Douceurs de Lê Ci"
                 className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
               />

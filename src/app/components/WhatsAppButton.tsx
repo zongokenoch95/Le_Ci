@@ -12,7 +12,7 @@ export function WhatsAppButton() {
       title="Discuter sur WhatsApp"
     >
       <img
-        src="/whatsapp.png"
+        src="https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894811/whatsapp.webp"
         alt="WhatsApp Les Douceurs de Lê Ci"
         className="w-11 h-11 sm:w-12 sm:h-12 object-contain filter drop-shadow group-hover:rotate-6 transition-transform"
       />

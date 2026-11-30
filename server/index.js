@@ -1,3 +1,5 @@
+import 'dotenv/config';
+import crypto from 'node:crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -250,8 +252,31 @@ setInterval(async () => {
 await db.initDb();
 
 // ==========================================
-// PARSER LEXICAL SMS ORANGE MONEY (Adapté aux SMS réels BF)
+// PARSER LEXICAL SMS (Orange Money, Moov Money, Wave BF)
 // ==========================================
+function parseFormattedAmount(rawVal) {
+  if (!rawVal) return null;
+  const cleaned = rawVal.trim().replace(/\s+/g, '');
+  if (/^[0-9]+\.[0-9]{1,2}$/.test(cleaned)) {
+    // Ex: 500.0 ou 1500.50 -> 500 ou 1501
+    return Math.round(parseFloat(cleaned));
+  }
+  if (/^[0-9]+,[0-9]{1,2}$/.test(cleaned)) {
+    // Ex: 500,00 ou 48182,00 (Moov Money) -> 500 ou 48182
+    return Math.round(parseFloat(cleaned.replace(',', '.')));
+  }
+  if (/^[0-9]{1,3}(?:\.[0-9]{3})+$/.test(cleaned)) {
+    // Milliers séparés par points (Wave: 6.700F, 15.000F, 1.250.000F)
+    return parseInt(cleaned.replace(/\./g, ''), 10);
+  }
+  if (/^[0-9]{4,}\.[0-9]{3}$/.test(cleaned)) {
+    // Solde avec 3 décimales (ex: 13068.185)
+    return Math.round(parseFloat(cleaned));
+  }
+  const parsed = parseInt(cleaned.replace(/[^\d]/g, ''), 10);
+  return !isNaN(parsed) && parsed > 0 ? parsed : null;
+}
+
 export function parsePaymentNotification(rawText) {
   if (!rawText || typeof rawText !== 'string') {
     return { amount: null, senderPhone: null, senderName: null, transactionRef: null, codeReference: null };
@@ -259,57 +284,83 @@ export function parsePaymentNotification(rawText) {
 
   const text = rawText.trim();
 
-  // 1. Montant (gère '350.0 FCFA', '1000.0 FCFA', '10 000 FCFA', '10.000 FCFA')
+  // 1. Montant (priorité au montant juste après "recu" / "reçu" / "reu" pour ignorer le solde)
+  // Gère Orange ('500.0 FCFA'), Moov ('500,00 FCFA'), Wave ('6.700F')
   let amount = null;
-  const amountMatch = text.match(/(?:re[cç]u|montant|payer|pay[eé]|somme)?\s*:?\s*([\d\s.,]+)\s*(?:FCFA|F\s*CFA|XOF|DT|Dinar|F\b)/i);
-  if (amountMatch && amountMatch[1]) {
-    const rawVal = amountMatch[1].trim().replace(/\s+/g, '');
-    if (/^[0-9]+\.[0-9]{1,2}$/.test(rawVal)) {
-      // Ex: 350.0 ou 1500.50 -> 350 ou 1501
-      amount = Math.round(parseFloat(rawVal));
-    } else if (/^[0-9]+,[0-9]{1,2}$/.test(rawVal)) {
-      // Ex: 350,0 -> 350
-      amount = Math.round(parseFloat(rawVal.replace(',', '.')));
-    } else if (/^[0-9]{4,}\.[0-9]{3}$/.test(rawVal)) {
-      // Solde avec 3 décimales (ex: 10522.685)
-      amount = Math.round(parseFloat(rawVal));
-    } else if (/^[0-9]{1,3}\.[0-9]{3}$/.test(rawVal)) {
-      // Milliers (ex: 10.000 ou 25.000)
-      amount = parseInt(rawVal.replace(/\./g, ''), 10);
-    } else {
-      const parsed = parseInt(rawVal.replace(/[^\d]/g, ''), 10);
-      if (!isNaN(parsed) && parsed > 0) amount = parsed;
+  const receivedAmountMatch = text.match(
+    /(?:re[cç]?u|montant|payer|pay[eé]|somme)\s*:?\s*([\d\s.,]+)\s*(?:FCFA|F\s*CFA|XOF|F\b)/i
+  );
+  if (receivedAmountMatch && receivedAmountMatch[1]) {
+    amount = parseFormattedAmount(receivedAmountMatch[1]);
+  } else {
+    const genericAmountMatch = text.match(/([\d\s.,]+)\s*(?:FCFA|F\s*CFA|XOF|DT|Dinar|F\b)/i);
+    if (genericAmountMatch && genericAmountMatch[1]) {
+      amount = parseFormattedAmount(genericAmountMatch[1]);
     }
   }
 
   // 2. Numéro de téléphone expéditeur & Nom client
-  // Format exact Orange Money : 'du 46545478,KISWENDSIDA ENOCH.'
   let senderPhone = null;
   let senderName = null;
-  const detailedSenderMatch = text.match(/(?:du|de)\s+(?:\+?226)?([0-9]{8})\s*(?:,\s*([^.]+?))?\./i);
-  if (detailedSenderMatch) {
-    senderPhone = detailedSenderMatch[1];
-    senderName = detailedSenderMatch[2] ? detailedSenderMatch[2].trim() : null;
+
+  // Format Wave : "De TRAORE MYA\n(+2250777073256)" ou "De NOM (+22677121289)"
+  const waveSenderMatch = text.match(/\bDe\s+([^\n(]+?)\s*\(\s*\+?(\d{8,15})\s*\)/i);
+  // Format Orange Money : "du 46545478,KISWENDSIDA ENOCH."
+  const omSenderMatch = text.match(/(?:du|de)\s+(?:\+?226|00226)?([0-9]{8})\s*,\s*([^.\n]+?)\./i);
+  // Format Moov Money : "de credit du 22673921094 via MOOV Money."
+  const moovSenderMatch = text.match(/(?:du|de)\s+(?:\+?226|00226)?([0-9]{8})\b/i);
+
+  if (waveSenderMatch) {
+    senderName = waveSenderMatch[1].trim();
+    const digits = waveSenderMatch[2].replace(/\D/g, '');
+    if (digits.startsWith('226') && digits.length === 11) {
+      senderPhone = digits.slice(3);
+    } else if (digits.startsWith('00226') && digits.length === 13) {
+      senderPhone = digits.slice(5);
+    } else if (digits.length > 8) {
+      senderPhone = digits.slice(-8);
+    } else {
+      senderPhone = digits;
+    }
+  } else if (omSenderMatch) {
+    senderPhone = omSenderMatch[1];
+    senderName = omSenderMatch[2] ? omSenderMatch[2].trim() : null;
+  } else if (moovSenderMatch) {
+    senderPhone = moovSenderMatch[1];
   } else {
-    // Fallback téléphone général
-    const phoneMatch = text.match(/(?:de|du|exp[eé]diteur|client|num[eé]ro)?\s*:?\s*(?:\+?226|\+?\d{2,3})?\s*([0-9]\d[\s.-]?\d{2}[\s.-]?\d{2}[\s.-]?\d{2})/i);
+    // Fallback téléphone général (en évitant "+infos: 80001257")
+    const stripped = text.replace(/\+?infos?\s*:?\s*\d+/gi, '');
+    const phoneMatch = stripped.match(/(?:de|du|exp[eé]diteur|client|num[eé]ro)\s*:?\s*(?:\+?226|00226)?\s*([0-9]\d[\s.-]?\d{2}[\s.-]?\d{2}[\s.-]?\d{2})/i);
     if (phoneMatch && phoneMatch[1]) {
       senderPhone = phoneMatch[1].replace(/[\s.-]/g, '');
     }
   }
 
-  // 3. Référence Transaction (Trans ID: PP...)
+  // 3. Référence Transaction
+  // Orange Money: "Trans ID: PP261125.0010.25788355"
+  // Moov Money:   "Ref : DKM2OFE4KU, Vous avez recu..."
+  // Wave:         dernière ligne après "Avec Orabank" (ex: "xot-28k0cgg602w2w" ou "TBYMUFDQFFX6I52AQ")
   let transactionRef = null;
-  const refMatch = text.match(/(?:Trans(?:\.|\s+)?ID|R[eé]f(?:\.|\s+)?Trans(?:action)?|ID(?:\.|\s+)?Trans(?:action)?|TxId|Transaction\s*(?:N[°o]|ID|Ref)?)\s*:?\s*([A-Za-z0-9_.-]+)/i);
-  if (refMatch && refMatch[1]) {
-    transactionRef = refMatch[1].trim().replace(/[.,;:]+$/, '');
+  const omRefMatch = text.match(/(?:Trans(?:\.|\s+)?ID|R[eé]f(?:\.|\s+)?Trans(?:action)?|ID(?:\.|\s+)?Trans(?:action)?|TxId|Transaction\s*(?:N[°o]|ID|Ref)?)\s*:?\s*([A-Za-z0-9_.-]+)/i);
+  const moovRefMatch = text.match(/(?:^|[\s,])R[eé]f\s*:\s*([A-Za-z0-9_-]{6,32})\b/i);
+  const waveRefMatch = text.match(/Avec\s+Orabank\s+([A-Za-z0-9_-]{8,32})\b/i);
+
+  if (omRefMatch && omRefMatch[1]) {
+    transactionRef = omRefMatch[1].trim().replace(/[.,;:]+$/, '');
+  } else if (moovRefMatch && moovRefMatch[1]) {
+    transactionRef = moovRefMatch[1].trim().replace(/[.,;:]+$/, '');
+  } else if (waveRefMatch && waveRefMatch[1]) {
+    transactionRef = waveRefMatch[1].trim().replace(/[.,;:]+$/, '');
   }
 
-  // 4. Code Référence Marchand (ex: "ref K9X2", "Code: K9X2")
+  // 4. Code Référence Marchand (ex: "ref K9X2", "Code: K9X2") — ne pas confondre avec la Ref Moov
   let codeReference = null;
-  const codeRefMatch = text.match(/(?:code\s*r[eé]f(?:[eé]rence)?|r[eé]f(?:\.|\s+)?(?!\s*id|\s*trans)|r[eé]f[eé]rence)\s*:?\s*([A-Za-z0-9]{4,8})/i);
+  const codeRefMatch = text.match(/(?:code\s*r[eé]f(?:[eé]rence)?|code)\s*:?\s*([A-Za-z0-9]{4,8})\b/i);
   if (codeRefMatch && codeRefMatch[1]) {
-    codeReference = codeRefMatch[1].trim().toUpperCase();
+    const candidate = codeRefMatch[1].trim().toUpperCase();
+    if (!transactionRef || candidate !== transactionRef.toUpperCase()) {
+      codeReference = candidate;
+    }
   }
 
   return { amount, senderPhone, senderName, transactionRef, codeReference };
@@ -493,6 +544,21 @@ app.post('/api/orders', async (req, res) => {
   } catch (err) {
     console.error('❌ [POST /api/orders] Erreur création commande:', err);
     res.status(400).json({ error: err.message || 'Erreur lors de la création de la commande' });
+  }
+});
+
+// Mettre à jour une commande encore EN_ATTENTE_DE_PAIEMENT (modifications panier avant paiement)
+app.put('/api/orders/:id', async (req, res) => {
+  try {
+    const order = await db.updatePendingOrder(req.params.id, req.body || {});
+    if (order && order.payerPhone && String(order.payerPhone).trim()) {
+      io.to('staff:admin').emit('order:status_changed', { orderId: order.id, statut: order.statut, order });
+    }
+    io.to(`order:${order.id}`).emit('order:status_changed', { orderId: order.id, statut: order.statut, order });
+    res.json(order);
+  } catch (err) {
+    const status = err.statusCode || 400;
+    res.status(status).json({ error: err.message || 'Erreur lors de la mise à jour de la commande' });
   }
 });
 
@@ -1536,6 +1602,92 @@ app.put('/api/announcement', authenticateJwt, requireRole(['gerant']), async (re
   } catch (err) {
     console.error('Erreur mise à jour bandeau :', err);
     res.status(500).json({ error: 'Erreur lors de la mise à jour du bandeau' });
+  }
+});
+
+// ==========================================
+// CLOUDINARY — UPLOAD DIRECT SIGNÉ (OBJECT STORAGE + CDN)
+// ==========================================
+
+function getCloudinaryConfig() {
+  let cloudName = String(process.env.CLOUDINARY_CLOUD_NAME || '').trim();
+  let apiKey = String(process.env.CLOUDINARY_API_KEY || '').trim();
+  let apiSecret = String(process.env.CLOUDINARY_API_SECRET || '').trim();
+
+  const rawUrl = String(process.env.CLOUDINARY_URL || '').trim();
+  if ((!cloudName || !apiKey || !apiSecret) && rawUrl.startsWith('cloudinary://')) {
+    try {
+      const parsed = new URL(rawUrl);
+      cloudName = cloudName || parsed.hostname || '';
+      apiKey = apiKey || decodeURIComponent(parsed.username || '');
+      apiSecret = apiSecret || decodeURIComponent(parsed.password || '');
+    } catch {}
+  }
+
+  const baseFolder = String(process.env.CLOUDINARY_FOLDER || 'le-ci').trim().replace(/^\/+|\/+$/g, '') || 'le-ci';
+  return {
+    configured: Boolean(cloudName && apiKey && apiSecret),
+    cloudName,
+    apiKey,
+    apiSecret,
+    baseFolder
+  };
+}
+
+function buildCloudinarySignaturePayload(subfolder, extraParams = {}) {
+  const cfg = getCloudinaryConfig();
+  if (!cfg.configured) {
+    return { configured: false };
+  }
+  const timestamp = Math.floor(Date.now() / 1000);
+  const folder = `${cfg.baseFolder}/${subfolder}`;
+  const signedParams = {
+    folder,
+    ...extraParams,
+    timestamp
+  };
+  const paramString = Object.keys(signedParams)
+    .filter((k) => signedParams[k] !== undefined && signedParams[k] !== null && signedParams[k] !== '')
+    .sort()
+    .map((k) => `${k}=${signedParams[k]}`)
+    .join('&');
+  const signature = crypto.createHash('sha1').update(`${paramString}${cfg.apiSecret}`).digest('hex');
+
+  return {
+    configured: true,
+    cloudName: cfg.cloudName,
+    apiKey: cfg.apiKey,
+    timestamp,
+    signature,
+    folder,
+    ...(extraParams.tags ? { tags: extraParams.tags } : {}),
+    uploadUrl: `https://api.cloudinary.com/v1_1/${cfg.cloudName}/image/upload`
+  };
+}
+
+app.get('/api/uploads/status', (req, res) => {
+  const cfg = getCloudinaryConfig();
+  res.json({
+    configured: cfg.configured,
+    provider: cfg.configured ? 'cloudinary' : 'local_fallback'
+  });
+});
+
+// Signature upload pour le Dashboard Gérant (catalogue produits)
+app.post('/api/admin/uploads/sign', authenticateJwt, requireRole(['gerant']), (req, res) => {
+  try {
+    res.json(buildCloudinarySignaturePayload('products'));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Signature upload publique pour les clients (gâteaux sur mesure / inspirations)
+app.post('/api/uploads/sign-client', (req, res) => {
+  try {
+    res.json(buildCloudinarySignaturePayload('custom-orders', { tags: 'client_order' }));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 

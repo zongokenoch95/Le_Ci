@@ -24,7 +24,7 @@ export function Footer() {
           {/* Bloc central vertical inspiré de chezzazapatisserie.com */}
           <div className="flex flex-col items-center text-center space-y-5">
             <img
-              src="/img/logo.png"
+              src="https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894778/logo.webp"
               alt="Les Douceurs de Lê-Ci"
               className="h-20 sm:h-24 w-auto object-contain select-none"
             />
@@ -47,16 +47,29 @@ export function Footer() {
               </p>
 
               <p className="flex items-center justify-center gap-1.5">
-                <Phone size={14} className="text-[#F8BE40] shrink-0" />
+                <MessageCircle size={14} className="text-[#F8BE40] shrink-0" />
                 <span>
-                  Commandes WhatsApp &amp; Appel :{' '}
+                  WhatsApp :{' '}
                   <a
-                    href="https://wa.me/22670000001"
+                    href="https://wa.me/22673921094"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="font-semibold text-[#FDF8F2] hover:text-[#F8BE40] transition"
                   >
-                    +226 70 00 00 01
+                    +226 73921094
+                  </a>
+                </span>
+              </p>
+
+              <p className="flex items-center justify-center gap-1.5">
+                <Phone size={14} className="text-[#F8BE40] shrink-0" />
+                <span>
+                  Appel téléphonique :{' '}
+                  <a
+                    href="tel:+22673921094"
+                    className="font-semibold text-[#FDF8F2] hover:text-[#F8BE40] transition"
+                  >
+                    +226 73921094
                   </a>
                 </span>
               </p>
@@ -64,22 +77,22 @@ export function Footer() {
               <p className="flex items-center justify-center gap-1.5">
                 <Mail size={14} className="text-[#F8BE40] shrink-0" />
                 <a
-                  href="mailto:contact@lesdouceursdeleci.com"
+                  href="mailto:le-cientreprises@gmail.com"
                   className="hover:text-[#F8BE40] transition"
                 >
-                  contact@lesdouceursdeleci.com
+                  le-cientreprises@gmail.com
                 </a>
               </p>
 
               <p className="text-xs text-[#F6C58E]/85 pt-1">
-                Paiement : Orange Money, Moov Money, Wave ou espèces.
+                Paiement : Orange Money, Moov Money, Wave.
               </p>
             </div>
 
             {/* Réseaux sociaux */}
             <div className="flex items-center justify-center gap-4 pt-1">
               <a
-                href="https://facebook.com"
+                href="https://web.facebook.com/lesdouceursdeleci"
                 target="_blank"
                 rel="noopener noreferrer"
                 title="Page Facebook"
@@ -99,13 +112,23 @@ export function Footer() {
               </a>
 
               <a
-                href="https://wa.me/22670000001"
+                href="https://www.tiktok.com/@les_douceurs_de_leci?is_from_webapp=1&sender_device=pc"
                 target="_blank"
                 rel="noopener noreferrer"
-                title="WhatsApp direct"
-                className="w-10 h-10 rounded-xl bg-white/10 hover:bg-[#5DBA68] text-white flex items-center justify-center transition cursor-pointer shadow-sm hover:scale-105"
+                title="Compte TikTok"
+                aria-label="Compte TikTok"
+                className="w-10 h-10 rounded-xl bg-white/10 hover:bg-black text-white flex items-center justify-center transition cursor-pointer shadow-sm hover:scale-105"
               >
-                <MessageCircle size={18} />
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                >
+                  <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-5.2 1.74 2.89 2.89 0 0 1 2.31-4.64 2.93 2.93 0 0 1 .88.13V9.4a6.84 6.84 0 0 0-1-.05A6.33 6.33 0 0 0 5 20.1a6.34 6.34 0 0 0 10.86-4.43v-7a8.16 8.16 0 0 0 4.77 1.52v-3.4a4.85 4.85 0 0 1-1-.1z" />
+                </svg>
               </a>
             </div>
 

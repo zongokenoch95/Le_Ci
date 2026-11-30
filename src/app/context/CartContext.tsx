@@ -15,6 +15,7 @@ export interface CartItem {
   isCake?: boolean;
   composition?: { name: string; count: number }[];
   images?: string[];
+  addedAt?: number;
 }
 
 export interface CartContextType {
@@ -55,10 +56,11 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const saved = localStorage.getItem(STORAGE_KEY);
       const parsed = saved ? JSON.parse(saved) : [];
       if (!Array.isArray(parsed)) return [];
-      return parsed.map((it: any) => ({
+      return parsed.map((it: any, idx: number) => ({
         ...it,
         numericPrice: Number.isFinite(Number(it?.numericPrice)) ? Number(it.numericPrice) : 0,
         quantity: Math.max(1, Number.isFinite(Number(it?.quantity)) ? Number(it.quantity) : 1),
+        addedAt: Number.isFinite(Number(it?.addedAt)) ? Number(it.addedAt) : idx + 1,
       }));
     } catch {
       return [];
@@ -100,6 +102,8 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         };
         return next;
       }
+      const maxAddedAt = prev.reduce((max, item, idx) => Math.max(max, item.addedAt ?? idx + 1), 0);
+      const nextArrivalOrder = Math.max(Date.now(), maxAddedAt + 1);
       return [
         ...prev,
         {
@@ -114,7 +118,10 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
           portion: product.portion,
           flavor: product.flavor,
           catalogModel: product.catalogModel,
-          isCake: product.isCake
+          isCake: product.isCake,
+          composition: product.composition,
+          images: product.images,
+          addedAt: nextArrivalOrder
         }
       ];
     });

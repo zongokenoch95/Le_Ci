@@ -140,6 +140,26 @@
   }
 }
 
+/* ========================================================================= */
+/* MOTION TOKENS (Emil Kowalski) — utilisables via ease-snappy / ease-drawer */
+/* ========================================================================= */
+@theme {
+  --ease-snappy: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Accessibilité : neutralise animations & transitions si l'utilisateur le demande */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
 @keyframes marquee {
   0% {
     transform: translateX(0%);

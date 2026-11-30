@@ -32,16 +32,17 @@ function AppShell() {
       {!isAdminRoute && <Header />}
       <main className="flex-1">
         {showSecondaryNav && (
-          <div className="bg-[#FDF8F2] border-b border-[#F6C58E]/50">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
+          <div className="bg-[#FDF8F2]">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-1 flex items-center gap-2">
               <BackButton />
               <button
                 type="button"
                 onClick={() => navigate(1)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white hover:bg-[#F8BE40]/20 text-[#2B1204] border border-[#F6C58E] text-xs font-extrabold shadow-xs transition cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-gray-100 hover:bg-gray-200 text-gray-500 hover:text-gray-700 border border-gray-200/80 text-[11px] font-medium transition cursor-pointer shrink-0"
+                title="Page suivante"
               >
                 <span>Suivant</span>
-                <ArrowRight size={14} strokeWidth={2.5} />
+                <ArrowRight size={12} strokeWidth={2} />
               </button>
             </div>
           </div>

@@ -2,7 +2,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 
 /**
- * Bouton Retour réutilisable revenant strictement à la page précédente de l'historique.
+ * Bouton Retour discret revenant à la page précédente de l'historique.
  * Automatiquement masqué sur la page d'accueil ('/').
  */
 export function BackButton({ className = '' }) {
@@ -17,9 +17,10 @@ export function BackButton({ className = '' }) {
     <button
       type="button"
       onClick={() => navigate(-1)}
-      className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-white hover:bg-[#F8BE40]/20 text-[#2B1204] border border-[#F6C58E] text-xs font-extrabold shadow-xs transition cursor-pointer shrink-0 ${className}`}
+      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-gray-100 hover:bg-gray-200 text-gray-500 hover:text-gray-700 border border-gray-200/80 text-[11px] font-medium transition cursor-pointer shrink-0 ${className}`}
+      title="Page précédente"
     >
-      <ArrowLeft size={14} strokeWidth={2.5} />
+      <ArrowLeft size={12} strokeWidth={2} />
       <span>Retour</span>
     </button>
   );

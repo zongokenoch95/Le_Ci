@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import fs from 'fs';
 import db from './db.js';
 
@@ -206,7 +207,7 @@ for (const p of newProducts) {
   await db.createProduct(p);
 }
 
-console.log('✅ 26 produits enregistrés dans SQLite.');
+console.log('✅ 26 produits enregistrés dans PostgreSQL.');
 
 // Update initialProducts in server/db.js
 const dbScriptPath = 'server/db.js';

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import QRCode from 'qrcode';
 import {
@@ -39,20 +39,36 @@ import {
   LoyaltySettings
 } from '../services/api';
 import { getSocket, joinOrder, leaveOrder } from '../services/socket';
+import { useCart } from '../context/CartContext';
 import { validateBurkinaPhone } from '../utils/phoneValidation';
+import { formatOrderSlotFromNotes } from '../utils/dateFormat';
+import {
+  MobilePaymentActions,
+  MERCHANT_PAYMENT_CONFIG,
+  MobileOperator
+} from '../components/MobilePaymentActions';
 
 export function Payment() {
   const { orderId } = useParams<{ orderId: string }>();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const { clearCart } = useCart();
 
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
   const [cancelling, setCancelling] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState('');
-  const [selectedOperator, setSelectedOperator] = useState<'orange' | 'wave' | 'moov'>('orange');
+  const [selectedOperator, setSelectedOperator] = useState<MobileOperator>(() => {
+    try {
+      const savedOp = localStorage.getItem(`le_ci_operator_${orderId}`);
+      if (savedOp === 'orange' || savedOp === 'moov' || savedOp === 'wave') {
+        return savedOp;
+      }
+    } catch {}
+    return 'orange';
+  });
 
-  // État de confirmation du paiement (Étape 1 : Choix moyen + saisie nom & numéro VS Étape 2 : Page d'attente)
+  // État de confirmation du paiement piloté par l'URL (?etape=validation) pour que Retour ramène à l'étape 1
   const [payerName, setPayerName] = useState(() => {
     try {
       return localStorage.getItem(`le_ci_payer_name_${orderId}`) || '';
@@ -69,13 +85,7 @@ export function Payment() {
     }
   });
 
-  const [isPaymentConfirmed, setIsPaymentConfirmed] = useState(() => {
-    try {
-      return localStorage.getItem(`le_ci_payment_confirmed_${orderId}`) === 'true';
-    } catch {
-      return false;
-    }
-  });
+  const isPaymentConfirmed = searchParams.get('etape') === 'validation';
 
   const [confirmingPayment, setConfirmingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState('');
@@ -155,14 +165,6 @@ export function Payment() {
     return `intent://${urlWithoutProtocol}#Intent;scheme=https;package=com.android.chrome;end`;
   }, []);
 
-  // Configuration Marchand
-  const merchantConfig = {
-    orangeCode: '654321',
-    orangePhone: '70000001',
-    moovCode: '54321',
-    waveUrl: 'https://pay.wave.com/m/maison-al-fann'
-  };
-
   const codeRef = order?.codeReference || '';
   const amount = order?.montantTotal || 0;
 
@@ -189,7 +191,7 @@ export function Payment() {
       phone: order?.customerPhone || 'Non renseigné',
       backupPhone: backupMatch ? backupMatch[1].trim() : '',
       address: addrMatch ? addrMatch[1].trim() : (isDelivery ? 'Livraison à domicile' : 'Retrait à l\'atelier'),
-      dateSlot: dateMatch ? dateMatch[1].trim() : ''
+      dateSlot: dateMatch ? formatOrderSlotFromNotes(dateMatch[1]) : ''
     };
   }, [order, isDelivery]);
 
@@ -212,22 +214,22 @@ export function Payment() {
     const catalogModel = item.catalogModel || (modelMatch ? modelMatch[1].replace(/^Modèle catalogue\s*:\s*/i, '').trim() : cleanDesignation);
     const portion = isCake ? (item.portion || (portionMatch ? portionMatch[1].trim() : '6 à 8 parts')) : null;
 
+    const isBouquet = item.category === 'Bouquet de fleurs' || /bouquet/i.test(item.name || '');
+
     return {
       designation: cleanDesignation,
       flavor,
       catalogModel,
       quantity: item.quantity || 1,
       isCake,
+      isBouquet,
       portion,
       image: item.image
     };
   };
 
-  // Syntaxes USSD
-  const omUssdMarchand = `*144*10*77121289*${amount}#`;
-  const omTelUrl = `tel:${encodeURIComponent(omUssdMarchand)}`;
-  const moovUssd = `*555*4*1*${merchantConfig.moovCode}*${amount}#`;
-  const moovTelUrl = `tel:${encodeURIComponent(moovUssd)}`;
+  // Syntaxes USSD centralisées
+  const activeUssdCode = MERCHANT_PAYMENT_CONFIG[selectedOperator].buildUssd(amount);
 
   // Chargement initial de la commande
   useEffect(() => {
@@ -277,6 +279,7 @@ export function Payment() {
       if (orderId) {
         localStorage.setItem(`le_ci_payer_name_${orderId}`, effectivePayerName);
         localStorage.setItem(`le_ci_payer_phone_${orderId}`, payerPhone.trim());
+        localStorage.setItem(`le_ci_operator_${orderId}`, selectedOperator);
         localStorage.setItem(`le_ci_payment_confirmed_${orderId}`, 'true');
 
         try {
@@ -291,8 +294,8 @@ export function Payment() {
         } catch (apiErr) {
           console.warn('API updateOrderPaymentInfo warning (fallback local actif):', apiErr);
         }
+        navigate(`/paiement/${orderId}?etape=validation`);
       }
-      setIsPaymentConfirmed(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err: any) {
       setPaymentError(err.message || 'Erreur lors de la confirmation des coordonnées.');
@@ -325,12 +328,11 @@ export function Payment() {
 
   // Génération du QR Code Desktop
   useEffect(() => {
-    if (!order) return;
-    const targetUrl = selectedOperator === 'wave' ? merchantConfig.waveUrl : omUssdMarchand;
-    QRCode.toDataURL(targetUrl, { width: 220, margin: 2, color: { dark: '#111827', light: '#ffffff' } })
+    if (!order || !activeUssdCode) return;
+    QRCode.toDataURL(activeUssdCode, { width: 220, margin: 2, color: { dark: '#111827', light: '#ffffff' } })
       .then(setQrCodeDataUrl)
       .catch(console.error);
-  }, [order, selectedOperator, omUssdMarchand]);
+  }, [order, activeUssdCode]);
 
   // Écoute WebSockets temps réel + Polling 3s
   useEffect(() => {
@@ -367,12 +369,6 @@ export function Payment() {
     };
   }, [orderId, order]);
 
-  const copyCode = (text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
-  };
-
   const handleCancel = async () => {
     if (!orderId || !window.confirm('Voulez-vous vraiment annuler cette commande ?')) return;
     setCancelling(true);
@@ -385,6 +381,35 @@ export function Payment() {
       setCancelling(false);
     }
   };
+
+  const isPaid = Boolean(
+    order && (order.statut === 'EN_PREPARATION' || order.statut === 'PAYEE' || order.statut === 'PRETE')
+  );
+  const isCancelled = Boolean(order && order.statut === 'ANNULEE');
+
+  // Vider le panier uniquement lorsque le paiement est confirmé ; libérer le brouillon si annulée/expirée
+  useEffect(() => {
+    if (!order) return;
+    if (isPaid) {
+      try {
+        const pendingId = localStorage.getItem('le_ci_pending_order_id');
+        if (!pendingId || pendingId === order.id) {
+          clearCart();
+          localStorage.removeItem('le_ci_checkout_pref');
+          localStorage.removeItem('le_ci_pending_order_id');
+          localStorage.removeItem(`le_ci_pending_order_redeemed_${order.id}`);
+        }
+      } catch {}
+    } else if (isCancelled) {
+      try {
+        const pendingId = localStorage.getItem('le_ci_pending_order_id');
+        if (pendingId === order.id) {
+          localStorage.removeItem('le_ci_pending_order_id');
+          localStorage.removeItem(`le_ci_pending_order_redeemed_${order.id}`);
+        }
+      } catch {}
+    }
+  }, [order, isPaid, isCancelled, clearCart]);
 
   if (loading) {
     return (
@@ -414,9 +439,6 @@ export function Payment() {
       </div>
     );
   }
-
-  const isPaid = order.statut === 'EN_PREPARATION' || order.statut === 'PAYEE' || order.statut === 'PRETE';
-  const isCancelled = order.statut === 'ANNULEE';
 
   return (
     <div className="min-h-screen py-10 px-4 sm:px-6 lg:px-8 bg-gradient-to-b from-[#FDFBF7] to-[#F5F0E6] text-gray-900">
@@ -501,7 +523,7 @@ export function Payment() {
                       Rejoignez notre Club de Fidélité !
                     </h3>
                     <p className="text-xs text-gray-600 mb-4">
-                      Cumulez vos commandes : <strong className="text-[#581C87]">-10% sur la 5ème commande</strong> et <strong className="text-[#581C87]">-50% sur la livraison à la 10ème commande</strong>.
+                      Cumulez vos commandes : <strong className="text-[#581C87]">un cadeau offert à la 2ème commande</strong>, <strong className="text-[#581C87]">-5% sur la 5ème</strong>, <strong className="text-[#581C87]">livraison offerte à la 10ème</strong>, et <strong className="text-[#581C87]">100 points (= 100 FCFA)</strong> offerts par 10 000 FCFA dépensés.
                     </p>
 
                     <form onSubmit={handleEnrollLoyalty} className="space-y-3">
@@ -558,7 +580,9 @@ export function Payment() {
                     return (
                       <div key={idx} className="p-3 rounded-xl bg-white border border-purple-100 text-xs space-y-1">
                         <div className="font-extrabold text-gray-900">{info.designation}</div>
-                        <div className="text-gray-600"><span className="font-semibold text-gray-700">Saveur :</span> {info.flavor}</div>
+                        {!info.isBouquet && (
+                          <div className="text-gray-600"><span className="font-semibold text-gray-700">Saveur :</span> {info.flavor}</div>
+                        )}
                         <div className="text-gray-600"><span className="font-semibold text-gray-700">Modèle du catalogue :</span> {info.catalogModel}</div>
                         <div className="flex flex-wrap gap-4 pt-1 text-gray-800 font-bold">
                           <span>Quantité : {info.quantity}</span>
@@ -592,13 +616,13 @@ export function Payment() {
                   </div>
                 </div>
 
-                {/* SECTION 3 : Coordonnées de la personne qui reçoit */}
+                {/* SECTION 3 : Coordonnées de la personne qui commande */}
                 <div className="pt-3 border-t border-gray-200 space-y-1 text-xs">
                   <h4 className="text-[11px] font-black uppercase tracking-wider text-[#581C87] mb-1.5">
-                    3. Coordonnées de la personne qui reçoit
+                    3. Coordonnées de la personne qui commande
                   </h4>
                   <div className="text-gray-700">
-                    <span className="font-semibold">Téléphone de réception :</span> {recipientDetails.phone}
+                    <span className="font-semibold">Téléphone / WhatsApp :</span> {recipientDetails.phone}
                   </div>
                   {recipientDetails.backupPhone && (
                     <div className="text-gray-700">
@@ -669,17 +693,25 @@ export function Payment() {
               <div className="p-6 sm:p-8 space-y-6">
                 {/* Petite section Références de la commande avant le choix de paiement */}
                 <div className="bg-[#FDF8F2] rounded-2xl p-4 border border-[#F6C58E] flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-bold text-[#2B1204]/70 uppercase">Commande :</span>
                     <span className="font-mono font-bold text-[#2B1204]">{order.id}</span>
                   </div>
-                  {order.codeReference && (
-                    <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {order.codeReference && (
                       <span className="font-mono font-black text-[#581C87] bg-purple-100 px-3 py-1 rounded-full">
                         RÉF : {order.codeReference}
                       </span>
-                    </div>
-                  )}
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => navigate('/panier')}
+                      className="inline-flex items-center gap-1 px-3 py-1 rounded-full border border-[#F8BE40] bg-white hover:bg-[#FAF8F5] text-[#2B1204] font-bold transition cursor-pointer"
+                    >
+                      <ArrowLeft size={12} />
+                      <span>Modifier le panier</span>
+                    </button>
+                  </div>
                 </div>
 
                 <form onSubmit={handleConfirmPaymentDetails} className="space-y-8">
@@ -706,7 +738,7 @@ export function Payment() {
                           }`}
                       >
                         <img
-                          src="/img/Orange.jpg"
+                          src="https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894779/Orange.webp"
                           alt="Orange Money"
                           className="max-h-14 sm:max-h-16 w-auto max-w-full object-contain"
                         />
@@ -723,7 +755,7 @@ export function Payment() {
                           }`}
                       >
                         <img
-                          src="/img/moov.jpg"
+                          src="https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894778/moov.webp"
                           alt="Moov Money"
                           className="max-h-14 sm:max-h-16 w-auto max-w-full object-contain"
                         />
@@ -740,7 +772,7 @@ export function Payment() {
                           }`}
                       >
                         <img
-                          src="/img/wave.png"
+                          src="https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894810/wave_1.webp"
                           alt="Wave"
                           className="max-h-14 sm:max-h-16 w-auto max-w-full object-contain"
                         />
@@ -849,9 +881,6 @@ export function Payment() {
               {/* En-tête Charte Brun Cacao & Or avec références de la commande */}
               <div className="bg-[#2B1204] text-[#FDF8F2] p-6 sm:p-8 border-b-2 border-[#F8BE40] space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="text-sm font-bold text-[#F6C58E]">
-                    Validation du paiement
-                  </div>
                   <div className="font-fredoka text-2xl font-black text-[#F8BE40]">
                     {amount.toLocaleString('fr-FR')} FCFA
                   </div>
@@ -873,13 +902,13 @@ export function Payment() {
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 p-1 rounded-lg bg-white border border-[#F6C58E] flex items-center justify-center shadow-xs shrink-0 overflow-hidden">
                       {selectedOperator === 'orange' && (
-                        <img src="/img/Orange.jpg" alt="Orange Money" className="w-full h-full object-contain" />
+                        <img src="https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894779/Orange.webp" alt="Orange Money" className="w-full h-full object-contain" />
                       )}
                       {selectedOperator === 'moov' && (
-                        <img src="/img/moov.jpg" alt="Moov Money" className="w-full h-full object-contain" />
+                        <img src="https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894778/moov.webp" alt="Moov Money" className="w-full h-full object-contain" />
                       )}
                       {selectedOperator === 'wave' && (
-                        <img src="/img/wave.png" alt="Wave" className="w-full h-full object-contain" />
+                        <img src="https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894810/wave_1.webp" alt="Wave" className="w-full h-full object-contain" />
                       )}
                     </div>
                     <div>
@@ -893,20 +922,6 @@ export function Payment() {
                             : 'Wave'}
                       </span>
                     </div>
-                  </div>
-
-                  <div className="pt-3 border-t border-[#F6C58E]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                    <span className="text-xs text-[#2B1204]/75">
-                      Solde insuffisant ou paiement par un proche ?
-                    </span>
-                    <button
-                      type="button"
-                      onClick={handleOpenOtherPayment}
-                      disabled={openingOtherPay}
-                      className="px-4 py-2 rounded-full bg-white hover:bg-[#FDF8F2] text-[#2B1204] border-2 border-[#F8BE40] font-bold text-xs inline-flex items-center justify-center shadow-sm transition cursor-pointer disabled:opacity-50"
-                    >
-                      <span>{openingOtherPay ? 'Ouverture...' : 'Payer avec un autre numéro'}</span>
-                    </button>
                   </div>
                 </div>
 
@@ -931,71 +946,48 @@ export function Payment() {
                   </div>
                 )}
 
-                {/* Bloc d'action paiement USSD / Wave (sans le Code Référence Unique) */}
-                <div className="bg-[#FAF8F5] border border-gray-200 rounded-3xl p-6 sm:p-8 text-center space-y-6">
-                  {/* Actions Mobile (Boutons rectangulaires à coins légèrement arrondis) */}
-                  <div className="space-y-3 max-w-md mx-auto">
-                    {selectedOperator === 'orange' && (
-                      <a
-                        href={omTelUrl}
-                        className="w-full py-4 px-6 bg-[#FF6600] hover:bg-[#e65c00] text-white font-bold rounded-lg shadow-xl shadow-orange-500/25 flex items-center justify-center gap-3 transition transform active:scale-[0.98]"
-                      >
-                        <PhoneCall size={22} />
-                        Lancer le paiement
-                      </a>
-                    )}
-
-                    {selectedOperator === 'moov' && (
-                      <a
-                        href={moovTelUrl}
-                        className="w-full py-4 px-6 bg-[#0055A5] hover:bg-[#004485] text-white font-bold rounded-lg shadow-xl shadow-blue-500/25 flex items-center justify-center gap-3 transition transform active:scale-[0.98]"
-                      >
-                        <PhoneCall size={22} />
-                        Lancer le paiement USSD Moov (*555#)
-                      </a>
-                    )}
-
-                    {selectedOperator === 'wave' && (
-                      <a
-                        href={merchantConfig.waveUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="w-full py-4 px-6 bg-[#1DA1F2] hover:bg-[#1890d9] text-white font-bold rounded-lg shadow-xl shadow-sky-500/25 flex items-center justify-center gap-3 transition transform active:scale-[0.98]"
-                      >
-                        <Smartphone size={22} />
-                        Payer directement via Wave
-                      </a>
-                    )}
-
-                    {/* Code USSD suivant avec bouton Copier (sans QR Code) */}
-                    {selectedOperator !== 'wave' && (
-                      <div className="pt-2 space-y-2">
-                        <p className="text-xs font-semibold text-gray-600">
-                          Ou composez le code USSD suivant :
-                        </p>
-                        <div className="text-xs text-gray-700 flex items-center justify-center gap-2 flex-wrap">
-                          <span className="font-mono font-bold bg-white px-3 py-1.5 rounded-xl border border-gray-200">
-                            {selectedOperator === 'orange' ? omUssdMarchand : moovUssd}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => copyCode(selectedOperator === 'orange' ? omUssdMarchand : moovUssd)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F8BE40] hover:bg-[#e5ac2e] text-[#2B1204] font-extrabold text-xs transition cursor-pointer shadow-xs"
-                            title="Copier le code USSD"
-                          >
-                            <Copy size={13} />
-                            <span>{copied ? 'Copié !' : 'Copier'}</span>
-                          </button>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
+                {/* Bloc d'action paiement à 2 choix : Application ou Code USSD */}
+                <MobilePaymentActions
+                  operator={selectedOperator}
+                  amount={amount}
+                  payerPhone={payerPhone}
+                />
 
                 {/* État de synchronisation en direct */}
                 <div className="flex items-center justify-center gap-2 text-xs font-medium text-gray-500 bg-gray-50 py-3 rounded-2xl border border-gray-200/50">
                   <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
                   <span>En attente de confirmation de votre paiement...</span>
+                </div>
+
+                {/* Changer de réseau / numéro ou payer avec un autre numéro */}
+                <div className="bg-[#FDF8F2] p-4 rounded-2xl border border-[#F6C58E] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <span className="text-xs text-[#2B1204]/75">
+                    Mauvais numéro, solde insuffisant ou paiement par un proche ?
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (window.history.length > 1) {
+                          navigate(-1);
+                        } else {
+                          navigate(`/paiement/${orderId}`, { replace: true });
+                        }
+                      }}
+                      className="px-4 py-2 rounded-full bg-[#F8BE40] hover:bg-[#e5ac2e] text-[#2B1204] font-bold text-xs inline-flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer"
+                    >
+                      <ArrowLeft size={13} />
+                      <span>Changer de réseau / numéro</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleOpenOtherPayment}
+                      disabled={openingOtherPay}
+                      className="px-4 py-2 rounded-full bg-white hover:bg-[#FDF8F2] text-[#2B1204] border-2 border-[#F8BE40] font-bold text-xs inline-flex items-center justify-center shadow-sm transition cursor-pointer disabled:opacity-50"
+                    >
+                      <span>{openingOtherPay ? 'Ouverture...' : 'Payer avec un autre numéro'}</span>
+                    </button>
+                  </div>
                 </div>
 
                 {/* Bouton Annulation en rectangle avec coins légèrement arrondis */}

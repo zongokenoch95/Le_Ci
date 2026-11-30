@@ -22,8 +22,7 @@ import {
 } from '../services/api';
 import { getSocket, joinOrder, leaveOrder } from '../services/socket';
 import { validateBurkinaPhone } from '../utils/phoneValidation';
-
-const MERCHANT_OM_PHONE = '77121289';
+import { MobilePaymentActions, MobileOperator } from '../components/MobilePaymentActions';
 
 export function OtherPayment() {
   const { token } = useParams<{ token: string }>();
@@ -35,11 +34,11 @@ export function OtherPayment() {
 
   const [newPhone, setNewPhone] = useState('');
   const [addedPhone, setAddedPhone] = useState<string | null>(null);
+  const [selectedOperator, setSelectedOperator] = useState<MobileOperator>('orange');
   const [submittingPhone, setSubmittingPhone] = useState(false);
   const [phoneError, setPhoneError] = useState('');
   const [phoneSuccessMsg, setPhoneSuccessMsg] = useState('');
 
-  const [copiedUssd, setCopiedUssd] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
 
   // Chargement initial via GET /api/pay/:token (Zéro donnée personnelle exposée)
@@ -163,12 +162,6 @@ export function OtherPayment() {
     setTimeout(() => setCopiedLink(false), 2500);
   };
 
-  const handleCopyUssd = (syntax: string) => {
-    navigator.clipboard.writeText(syntax);
-    setCopiedUssd(true);
-    setTimeout(() => setCopiedUssd(false), 2500);
-  };
-
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#FAF8F5]">
@@ -206,8 +199,6 @@ export function OtherPayment() {
   const isExpiredOrCancelled = info.status === 'EXPIREE' || info.status === 'ANNULEE';
   const isManualReview = info.status === 'EN_VERIFICATION_MANUELLE';
 
-  const ussdSyntax = `*144*10*${MERCHANT_OM_PHONE}*${info.amount}#`;
-  const ussdTelHref = `tel:${encodeURIComponent(ussdSyntax)}`;
   const whatsappShareHref = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
 
   return (
@@ -429,72 +420,85 @@ export function OtherPayment() {
                   )}
                 </form>
 
-                {/* Étape 2 : Moyen de paiement opérationnel (§10.8 : Orange Money) & Syntaxe USSD (visible uniquement après saisie du numéro) */}
+                {/* Étape 2 : Choix de l'opérateur & paiement à 2 choix (Application / Code USSD) */}
                 {addedPhone ? (
                   <div className="space-y-4">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
                       <label className="text-xs font-extrabold uppercase tracking-wider text-[#2B1204] flex items-center gap-2">
                         <span className="w-5 h-5 rounded-full bg-[#2B1204] text-[#F8BE40] text-[11px] font-black flex items-center justify-center">
                           2
                         </span>
-                        Lancer le paiement Orange Money
+                        Choisissez votre opérateur &amp; lancez le paiement
                       </label>
                       <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-full border border-emerald-200">
                         Numéro actif : {addedPhone}
                       </span>
                     </div>
 
-                    {/* Opérateur opérationnel (§10.8) */}
-                    <div className="flex justify-center">
-                      <div className="h-24 w-36 p-3 rounded-2xl border-2 border-[#FF6600] bg-white shadow-md ring-2 ring-orange-400/30 flex items-center justify-center">
+                    {/* Sélection opérateur (Orange Money, Moov Money, Wave) */}
+                    <div className="grid grid-cols-3 gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOperator('orange')}
+                        aria-label="Orange Money"
+                        className={`h-20 p-2.5 rounded-xl border-2 bg-white transition-all cursor-pointer flex items-center justify-center ${
+                          selectedOperator === 'orange'
+                            ? 'border-[#FF6600] shadow-md ring-2 ring-orange-400/30 scale-[1.02]'
+                            : 'border-gray-200 hover:border-orange-200'
+                        }`}
+                      >
                         <img
-                          src="/img/Orange.jpg"
+                          src="https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894779/Orange.webp"
                           alt="Orange Money"
-                          className="max-h-14 w-auto max-w-full object-contain"
+                          className="max-h-12 w-auto max-w-full object-contain"
                         />
-                      </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOperator('moov')}
+                        aria-label="Moov Money"
+                        className={`h-20 p-2.5 rounded-xl border-2 bg-white transition-all cursor-pointer flex items-center justify-center ${
+                          selectedOperator === 'moov'
+                            ? 'border-[#0055A5] shadow-md ring-2 ring-blue-400/30 scale-[1.02]'
+                            : 'border-gray-200 hover:border-blue-200'
+                        }`}
+                      >
+                        <img
+                          src="https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894778/moov.webp"
+                          alt="Moov Money"
+                          className="max-h-12 w-auto max-w-full object-contain"
+                        />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setSelectedOperator('wave')}
+                        aria-label="Wave"
+                        className={`h-20 p-2.5 rounded-xl border-2 bg-white transition-all cursor-pointer flex items-center justify-center ${
+                          selectedOperator === 'wave'
+                            ? 'border-[#1DA1F2] shadow-md ring-2 ring-sky-400/30 scale-[1.02]'
+                            : 'border-gray-200 hover:border-sky-200'
+                        }`}
+                      >
+                        <img
+                          src="https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894810/wave_1.webp"
+                          alt="Wave"
+                          className="max-h-12 w-auto max-w-full object-contain"
+                        />
+                      </button>
                     </div>
 
-                    {/* Syntaxe USSD générée avec bouton Copier et bouton Composer */}
-                    <div className="bg-[#FAF8F5] border border-gray-200 rounded-3xl p-6 text-center space-y-4">
-                      <div className="text-xs text-gray-500 font-medium">
-                        Syntaxe USSD à composer depuis le numéro autorisé ({addedPhone}) :
-                      </div>
-
-                      <div className="flex items-center justify-center gap-2">
-                        <span className="font-mono text-base sm:text-lg font-black text-gray-900 bg-white px-4 py-2.5 rounded-xl border border-gray-200 shadow-sm">
-                          {ussdSyntax}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => handleCopyUssd(ussdSyntax)}
-                          className="p-2.5 rounded-xl bg-white border border-gray-200 hover:bg-gray-100 text-gray-700 transition cursor-pointer"
-                          title="Copier la syntaxe USSD"
-                        >
-                          <Copy size={18} />
-                        </button>
-                      </div>
-                      {copiedUssd && (
-                        <div className="text-xs font-bold text-emerald-600">
-                          Syntaxe USSD copiée dans le presse-papier !
-                        </div>
-                      )}
-
-                      <div className="max-w-md mx-auto pt-1">
-                        <a
-                          href={ussdTelHref}
-                          className="w-full py-4 px-6 bg-[#FF6600] hover:bg-[#e65c00] text-white font-bold rounded-full shadow-xl shadow-orange-500/25 flex items-center justify-center gap-3 transition transform active:scale-[0.98]"
-                        >
-                          <PhoneCall size={20} />
-                          Composer la syntaxe USSD (*144#)
-                        </a>
-                      </div>
-                    </div>
+                    <MobilePaymentActions
+                      operator={selectedOperator}
+                      amount={info.amount}
+                      payerPhone={addedPhone}
+                    />
 
                     {/* État de synchronisation temps réel */}
                     <div className="flex items-center justify-center gap-2 text-xs font-medium text-gray-500 bg-gray-50 py-3 rounded-2xl border border-gray-200/50">
                       <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
-                      <span>En attente de détection automatique du transfert Orange Money...</span>
+                      <span>En attente de détection automatique du transfert...</span>
                     </div>
                   </div>
                 ) : (

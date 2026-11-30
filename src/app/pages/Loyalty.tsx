@@ -43,6 +43,7 @@ import {
   CustomerOrderSummary
 } from '../services/api';
 import { validateBurkinaPhone } from '../utils/phoneValidation';
+import { formatFrenchDate, formatFrenchDateTime } from '../utils/dateFormat';
 import { useCart } from '../context/CartContext';
 import { useNavigate, useLocation } from 'react-router-dom';
 
@@ -523,8 +524,8 @@ export function Loyalty() {
                 </button>
               </div>
             )}
-            {/* NOTIFICATION DE RÉCOMPENSE DÉBLOQUÉE (4/10 ou 9/10) */}
-            {(cycleProgress === 4 || cycleProgress === 9) && (
+            {/* NOTIFICATION DE RÉCOMPENSE DÉBLOQUÉE (1/10, 4/10 ou 9/10) */}
+            {(cycleProgress === 1 || cycleProgress === 4 || cycleProgress === 9) && (
               <motion.div
                 initial={{ opacity: 0, y: -8 }}
                 animate={{ opacity: 1, y: 0 }}
@@ -536,14 +537,18 @@ export function Loyalty() {
                   </div>
                   <div>
                     <p className="text-sm font-black text-[#2B1204]">
-                      {cycleProgress === 4
-                        ? `Bravo ${member.name} ! -10% débloqués !`
-                        : `Bravo ${member.name} ! -50% sur la livraison débloqués !`}
+                      {cycleProgress === 1
+                        ? `Bravo ${member.name} ! Un cadeau offert débloqué !`
+                        : cycleProgress === 4
+                          ? `Bravo ${member.name} ! -5% débloqués !`
+                          : `Bravo ${member.name} ! Livraison offerte débloquée !`}
                     </p>
                     <p className="text-xs text-[#2B1204]/80 mt-0.5">
-                      {cycleProgress === 4
-                        ? 'Votre prochaine commande (5ème) bénéficie automatiquement de -10% de réduction dans votre panier.'
-                        : 'Votre prochaine commande (10ème) bénéficie automatiquement de -50% sur les frais de livraison.'}
+                      {cycleProgress === 1
+                        ? 'Votre prochaine commande (2ème) inclut automatiquement un cadeau surprise offert !'
+                        : cycleProgress === 4
+                          ? 'Votre prochaine commande (5ème) bénéficie automatiquement de -5% de réduction dans votre panier.'
+                          : 'Votre prochaine commande (10ème) bénéficie automatiquement de la livraison offerte !'}
                     </p>
                   </div>
                 </div>
@@ -553,7 +558,11 @@ export function Loyalty() {
                   className="px-5 py-2.5 rounded-full bg-[#F8BE40] hover:bg-[#e5ac2e] text-[#2B1204] border-2 border-[#F8BE40] font-extrabold text-xs shadow-sm transition inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
                 >
                   <span>
-                    {cycleProgress === 4 ? 'Profiter de mes -10%' : 'Profiter des -50% liv.'}
+                    {cycleProgress === 1
+                      ? 'Réclamer mon cadeau'
+                      : cycleProgress === 4
+                        ? 'Profiter de mes -5%'
+                        : 'Profiter de la livraison offerte'}
                   </span>
                   <ArrowRight size={14} />
                 </button>
@@ -568,7 +577,7 @@ export function Loyalty() {
                   
                   <div className="flex justify-between items-center relative z-10">
                     <h3 className="text-base sm:text-lg font-black text-white tracking-tight">
-                      Les Douceurs de Lissi
+                      Les Douceurs de Lê-Ci
                     </h3>
                     <span className="text-base sm:text-lg font-black text-[#F8BE40] tracking-wide">
                       {cardCount} / 10
@@ -580,16 +589,18 @@ export function Loyalty() {
                     {Array.from({ length: 10 }, (_, idx) => {
                       const step = idx + 1;
                       const isEarned = step <= cardCount;
-                      const isMilestone = step === 5 || step === 10;
+                      const isMilestone = step === 2 || step === 5 || step === 10;
                       return (
                         <div key={step} className="flex flex-col items-center gap-1">
                           <div
                             title={
-                              step === 5
-                                ? '5ème commande : -10%'
-                                : step === 10
-                                  ? '10ème commande : Livraison -50%'
-                                  : `Commande ${step}/10`
+                              step === 2
+                                ? '2ème commande : Cadeau offert'
+                                : step === 5
+                                  ? '5ème commande : -5%'
+                                  : step === 10
+                                    ? '10ème commande : Livraison offerte'
+                                    : `Commande ${step}/10`
                             }
                             className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition-all ${
                               isEarned
@@ -601,11 +612,14 @@ export function Loyalty() {
                           >
                             <CupcakeIcon className="w-5 h-5 sm:w-6 sm:h-6" />
                           </div>
+                          {step === 2 && (
+                            <span className="text-[9px] font-extrabold text-[#F8BE40] leading-none">Cadeau</span>
+                          )}
                           {step === 5 && (
-                            <span className="text-[9px] font-extrabold text-[#F8BE40] leading-none">-10%</span>
+                            <span className="text-[9px] font-extrabold text-[#F8BE40] leading-none">-5%</span>
                           )}
                           {step === 10 && (
-                            <span className="text-[9px] font-extrabold text-[#F8BE40] leading-none">-50% liv.</span>
+                            <span className="text-[9px] font-extrabold text-[#F8BE40] leading-none">Liv. offerte</span>
                           )}
                         </div>
                       );
@@ -715,13 +729,7 @@ export function Loyalty() {
                               </span>
                             </div>
                             <p className="text-xs text-gray-600">
-                              {new Date(ord.createdAt).toLocaleDateString('fr-FR', {
-                                day: '2-digit',
-                                month: 'short',
-                                year: 'numeric',
-                                hour: '2-digit',
-                                minute: '2-digit'
-                              })}{' '}
+                              {formatFrenchDateTime(ord.createdAt)}{' '}
                               • {ord.items.length} article{ord.items.length > 1 ? 's' : ''}
                             </p>
                           </div>
@@ -858,8 +866,68 @@ export function Loyalty() {
               </div>
             )}
 
-            {activeTab === 'loyalty' && (
+            {activeTab === 'loyalty' && (() => {
+              const pointValue = Math.max(1, Number(settings?.point_value_fcfa ?? member.settings?.point_value_fcfa ?? 1));
+              const cashAvailable = (member.points || 0) * pointValue;
+              return (
             <>
+              {/* Cagnotte Points Cash (10 000 F = 100 pts = 100 F utilisables dans l'app) */}
+              <div className="bg-white p-7 rounded-3xl shadow-sm border border-[#F6C58E]/60">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100">
+                  <div>
+                    <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+                      <Sparkles className="text-[#D4AF37]" size={20} />
+                      <span>Ma Cagnotte Points Cash</span>
+                    </h3>
+                    <p className="text-xs text-gray-600 mt-1">
+                      Pour <strong>10 000 FCFA</strong> dépensés = <strong>100 points</strong> gagnés = <strong>100 FCFA</strong> de réduction utilisables directement dans votre panier sur l’application.
+                    </p>
+                  </div>
+                  <div className="p-4 rounded-2xl bg-gradient-to-br from-[#2B1204] to-[#4A220B] text-white shrink-0 text-center min-w-[170px]">
+                    <span className="text-[11px] uppercase tracking-wider text-[#F8BE40] font-bold block">
+                      Solde disponible
+                    </span>
+                    <span className="text-2xl font-black block mt-0.5">
+                      {(member.points || 0).toLocaleString('fr-FR')} pts
+                    </span>
+                    <span className="text-xs font-extrabold text-emerald-300 block">
+                      = {cashAvailable.toLocaleString('fr-FR')} FCFA dans l’app
+                    </span>
+                  </div>
+                </div>
+
+                {member.history && member.history.length > 0 && (
+                  <div className="mt-4 space-y-2">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
+                      Derniers mouvements de points
+                    </p>
+                    <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
+                      {member.history.slice(0, 8).map((h: any) => {
+                        const pts = Number(h.points || 0);
+                        return (
+                          <div
+                            key={h.id}
+                            className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-[#FAF8F5] border border-gray-100 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-semibold text-gray-800 truncate">{h.description}</p>
+                              <p className="text-[10px] text-gray-400">{formatFrenchDateTime(h.created_at)}</p>
+                            </div>
+                            <span
+                              className={`font-black shrink-0 ${
+                                pts > 0 ? 'text-emerald-700' : pts < 0 ? 'text-[#C20A0A]' : 'text-gray-600'
+                              }`}
+                            >
+                              {pts > 0 ? `+${pts}` : pts} pts
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
               {/* Progression & Récompenses par nombre de commandes */}
             <div className="space-y-4">
                 <div className="bg-white p-7 rounded-3xl shadow-sm border border-gray-100">
@@ -868,37 +936,57 @@ export function Loyalty() {
                     <span>Progression Fidélité ({cardCount} / 10)</span>
                   </h3>
 
+                  {cycleProgress === 1 && (
+                    <div className="mb-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-[#F8BE40] text-[#2B1204] text-xs font-bold">
+                      <Gift size={15} className="text-[#C20A0A]" />
+                      <span>Votre prochaine commande (2ème commande) inclut un cadeau offert !</span>
+                    </div>
+                  )}
                   {cycleProgress === 4 && (
                     <div className="mb-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-[#F8BE40] text-[#2B1204] text-xs font-bold">
                       <Gift size={15} className="text-[#C20A0A]" />
-                      <span>Votre prochaine commande (5ème commande) bénéficie de -10% automatiques !</span>
+                      <span>Votre prochaine commande (5ème commande) bénéficie de -5% automatiques !</span>
                     </div>
                   )}
                   {cycleProgress === 9 && (
                     <div className="mb-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-[#F8BE40] text-[#2B1204] text-xs font-bold">
                       <Gift size={15} className="text-[#C20A0A]" />
-                      <span>Votre prochaine commande (10ème commande) bénéficie de -50% sur la livraison !</span>
+                      <span>Votre prochaine commande (10ème commande) bénéficie de la livraison offerte !</span>
                     </div>
                   )}
-                  {cycleProgress < 4 && (
+                  {cycleProgress === 0 && (
                     <p className="text-xs text-gray-600 mb-4">
-                      Plus que <strong>{4 - cycleProgress}</strong> commande{4 - cycleProgress > 1 ? 's' : ''} pour débloquer <strong>-10%</strong> sur votre 5ème commande.
+                      Plus que <strong>2</strong> commandes pour recevoir <strong>un cadeau offert</strong> dès votre 2ème commande.
+                    </p>
+                  )}
+                  {cycleProgress >= 2 && cycleProgress < 4 && (
+                    <p className="text-xs text-gray-600 mb-4">
+                      Plus que <strong>{4 - cycleProgress}</strong> commande{4 - cycleProgress > 1 ? 's' : ''} pour débloquer <strong>-5%</strong> sur votre 5ème commande.
                     </p>
                   )}
                   {cycleProgress >= 5 && cycleProgress < 9 && (
                     <p className="text-xs text-gray-600 mb-4">
-                      Plus que <strong>{9 - cycleProgress}</strong> commande{9 - cycleProgress > 1 ? 's' : ''} pour débloquer <strong>-50% sur la livraison</strong> à votre 10ème commande.
+                      Plus que <strong>{9 - cycleProgress}</strong> commande{9 - cycleProgress > 1 ? 's' : ''} pour débloquer <strong>la livraison offerte</strong> à votre 10ème commande.
                     </p>
                   )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
+                    <div className="p-3.5 rounded-2xl bg-[#FAF8F5] border border-gray-100 flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-full bg-[#F8BE40] text-[#2B1204] flex items-center justify-center shrink-0 font-black text-xs">
+                        2e
+                      </div>
+                      <div>
+                        <p className="text-xs font-extrabold text-gray-900">2ème commande</p>
+                        <p className="text-[11px] text-gray-600">Un cadeau surprise offert</p>
+                      </div>
+                    </div>
                     <div className="p-3.5 rounded-2xl bg-[#FAF8F5] border border-gray-100 flex items-center gap-3">
                       <div className="w-9 h-9 rounded-full bg-[#F8BE40] text-[#2B1204] flex items-center justify-center shrink-0 font-black text-xs">
                         5e
                       </div>
                       <div>
                         <p className="text-xs font-extrabold text-gray-900">5ème commande</p>
-                        <p className="text-[11px] text-gray-600">-10% de réduction sur la commande</p>
+                        <p className="text-[11px] text-gray-600">-5% sur votre commande</p>
                       </div>
                     </div>
                     <div className="p-3.5 rounded-2xl bg-[#FAF8F5] border border-gray-100 flex items-center gap-3">
@@ -907,7 +995,7 @@ export function Loyalty() {
                       </div>
                       <div>
                         <p className="text-xs font-extrabold text-gray-900">10ème commande</p>
-                        <p className="text-[11px] text-gray-600">-50% sur les frais de livraison</p>
+                        <p className="text-[11px] text-gray-600">Livraison offerte</p>
                       </div>
                     </div>
                   </div>
@@ -927,6 +1015,7 @@ export function Loyalty() {
 
               {/* Historique des récompenses obtenues */}
               {(() => {
+                const secondCount = Math.floor((member.orders_count + 8) / 10);
                 const fifthCount = Math.floor((member.orders_count + 5) / 10);
                 const tenthCount = Math.floor(member.orders_count / 10);
                 const rewardedOrders = myOrders.filter((ord) => {
@@ -938,10 +1027,10 @@ export function Loyalty() {
                   }, 0);
                   const hasCard = /Carte de v[œo]eux\s*\(\+200F\)/i.test(notesStr);
                   const saved = Math.max(0, itemsSum + (hasCard ? 200 : 0) - Number(ord.totalAmount || 0));
-                  return saved > 0 || /Livraison -50%/i.test(notesStr);
+                  return saved > 0 || /Cadeau offert|Livraison offerte|Livraison -50%/i.test(notesStr);
                 });
 
-                if (fifthCount === 0 && tenthCount === 0 && rewardedOrders.length === 0) {
+                if (secondCount === 0 && fifthCount === 0 && tenthCount === 0 && rewardedOrders.length === 0) {
                   return null;
                 }
 
@@ -953,14 +1042,19 @@ export function Loyalty() {
                     </h3>
 
                     <div className="flex flex-wrap gap-2">
+                      {secondCount > 0 && (
+                        <span className="px-3 py-1.5 rounded-full bg-amber-50 border border-[#F8BE40] text-[#2B1204] text-xs font-extrabold">
+                          🎁 Cadeau (2ème commande) obtenu {secondCount} fois
+                        </span>
+                      )}
                       {fifthCount > 0 && (
                         <span className="px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold">
-                          🎉 -10% (5ème commande) obtenu {fifthCount} fois
+                          🎉 -5% (5ème commande) obtenu {fifthCount} fois
                         </span>
                       )}
                       {tenthCount > 0 && (
-                        <span className="px-3 py-1.5 rounded-full bg-amber-50 border border-[#F8BE40] text-[#2B1204] text-xs font-extrabold">
-                          🚚 -50% livraison (10ème commande) obtenu {tenthCount} fois
+                        <span className="px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold">
+                          🚚 Livraison offerte (10ème commande) obtenue {tenthCount} fois
                         </span>
                       )}
                     </div>
@@ -976,7 +1070,8 @@ export function Loyalty() {
                           }, 0);
                           const hasCard = /Carte de v[œo]eux\s*\(\+200F\)/i.test(notesStr);
                           const saved = Math.max(0, itemsSum + (hasCard ? 200 : 0) - Number(ord.totalAmount || 0));
-                          const hasHalfDeliv = /Livraison -50%/i.test(notesStr);
+                          const hasGift = /Cadeau offert/i.test(notesStr);
+                          const hasFreeDeliv = /Livraison offerte|Livraison -50%/i.test(notesStr);
                           return (
                             <div
                               key={ord.id}
@@ -987,16 +1082,13 @@ export function Loyalty() {
                                   Commande {ord.codeReference || ord.id}
                                 </p>
                                 <p className="text-[11px] text-gray-500">
-                                  {new Date(ord.createdAt).toLocaleDateString('fr-FR', {
-                                    day: '2-digit',
-                                    month: 'short',
-                                    year: 'numeric'
-                                  })}
+                                  {formatFrenchDate(ord.createdAt)}
                                 </p>
                               </div>
                               <div className="text-right font-extrabold text-emerald-700">
-                                {saved > 0 && <div>-{saved.toLocaleString('fr-FR')} FCFA (-10%)</div>}
-                                {hasHalfDeliv && <div className="text-[#2B1204]">Livraison -50%</div>}
+                                {hasGift && <div className="text-[#2B1204]">🎁 Cadeau offert</div>}
+                                {saved > 0 && <div>-{saved.toLocaleString('fr-FR')} FCFA</div>}
+                                {hasFreeDeliv && <div className="text-emerald-700">Livraison offerte</div>}
                               </div>
                             </div>
                           );
@@ -1034,7 +1126,8 @@ export function Loyalty() {
             )}
 
             </>
-            )}
+              );
+            })()}
 
           </div>
         )}
@@ -1051,7 +1144,9 @@ export function Loyalty() {
               return sum + (Number.isFinite(price) ? price * qty : 0);
             }, 0);
             const hasCard = /Carte de v[œo]eux\s*\(\+200F\)/i.test(selectedOrder.notes || '');
-            const hasHalfDelivery = /Livraison -50%/i.test(selectedOrder.notes || '');
+            const hasGift = /Cadeau offert/i.test(selectedOrder.notes || '');
+            const hasFreeDelivery = /Livraison offerte/i.test(selectedOrder.notes || '');
+            const hasHalfDelivery = !hasFreeDelivery && /Livraison -50%/i.test(selectedOrder.notes || '');
             const expectedBeforeDiscount = itemsSubtotal + (hasCard ? 200 : 0);
             const discountAmount = Math.max(0, expectedBeforeDiscount - Number(selectedOrder.totalAmount || 0));
 
@@ -1076,13 +1171,7 @@ export function Loyalty() {
                         {selectedOrder.codeReference || selectedOrder.id}
                       </span>
                       <p className="text-xs text-gray-500 mt-1.5">
-                        {new Date(selectedOrder.createdAt).toLocaleDateString('fr-FR', {
-                          day: '2-digit',
-                          month: 'long',
-                          year: 'numeric',
-                          hour: '2-digit',
-                          minute: '2-digit'
-                        })}
+                        {formatFrenchDateTime(selectedOrder.createdAt)}
                       </p>
                     </div>
                     <button
@@ -1156,6 +1245,18 @@ export function Loyalty() {
                         <span className="font-extrabold text-emerald-700">
                           -{discountAmount.toLocaleString('fr-FR')} FCFA
                         </span>
+                      </div>
+                    )}
+                    {hasGift && (
+                      <div className="flex justify-between py-0.5">
+                        <span className="text-amber-700 font-semibold">Avantage 2ème commande :</span>
+                        <span className="font-extrabold text-amber-700">🎁 Cadeau offert</span>
+                      </div>
+                    )}
+                    {hasFreeDelivery && (
+                      <div className="flex justify-between py-0.5">
+                        <span className="text-emerald-700 font-semibold">Avantage 10ème commande :</span>
+                        <span className="font-extrabold text-emerald-700">🚚 Livraison offerte</span>
                       </div>
                     )}
                     {hasHalfDelivery && (

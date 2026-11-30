@@ -30,6 +30,7 @@ import {
 import { useCart } from '../context/CartContext';
 import { 
   createOrder, 
+  updatePendingOrder,
   getLoyaltyMember, 
   redeemLoyaltyPoints, 
   LoyaltyMember,
@@ -59,7 +60,7 @@ const cakeFlavors = [
 ];
 
 export const CartDrawer: React.FC = () => {
-  const { items, isOpen, closeCart, removeFromCart, updateQuantity, clearCart, totalItems, totalAmount } = useCart();
+  const { items, isOpen, closeCart, removeFromCart, updateQuantity, totalItems, totalAmount } = useCart();
   const navigate = useNavigate();
 
   // 1. Type de commande
@@ -272,7 +273,7 @@ export const CartDrawer: React.FC = () => {
         tierDiscountPercent > 0 ? `Remise VIP ${memberInfo?.tier}: -${tierDiscountAmount} FCFA` : ''
       ].filter(Boolean).join(' | ');
 
-      const order = await createOrder({
+      const orderPayload = {
         customerName: customerName.trim(),
         customerPhone: customerPhone.trim(),
         items: items.map((item) => {
@@ -288,22 +289,44 @@ export const CartDrawer: React.FC = () => {
         montantTotal: finalAmountToPay,
         modePaiement: 'orange_money',
         notes: orderNotes
-      });
+      };
 
-      // Déduction des points fidélité si activé
-      if (useLoyaltyPoints && pointsToUse > 0) {
+      let order;
+      const existingPendingId = localStorage.getItem('le_ci_pending_order_id');
+      if (existingPendingId) {
+        try {
+          order = await updatePendingOrder(existingPendingId, orderPayload);
+        } catch (updateErr: any) {
+          if (updateErr?.status === 404 || updateErr?.status === 409) {
+            localStorage.removeItem('le_ci_pending_order_id');
+            localStorage.removeItem(`le_ci_pending_order_redeemed_${existingPendingId}`);
+            order = await createOrder(orderPayload);
+          } else {
+            throw updateErr;
+          }
+        }
+      } else {
+        order = await createOrder(orderPayload);
+      }
+
+      try {
+        localStorage.setItem('le_ci_pending_order_id', order.id);
+      } catch {}
+
+      const alreadyRedeemed = localStorage.getItem(`le_ci_pending_order_redeemed_${order.id}`) === 'true';
+      if (useLoyaltyPoints && pointsToUse > 0 && !alreadyRedeemed) {
         try {
           await redeemLoyaltyPoints({
             phone: customerPhone.trim(),
             pointsToRedeem: pointsToUse,
             orderId: order.id
           });
+          localStorage.setItem(`le_ci_pending_order_redeemed_${order.id}`, 'true');
         } catch (e) {
           console.warn('Erreur déduction points (non bloquante):', e);
         }
       }
 
-      clearCart();
       closeCart();
       navigate(`/paiement/${order.id}`);
     } catch (err: any) {

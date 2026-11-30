@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
+import { markPageRevealed } from '../utils/pageReveal';
 
 interface PageLoaderProps {
   onComplete?: () => void;
@@ -12,6 +13,7 @@ export const PageLoader: React.FC<PageLoaderProps> = ({ onComplete }) => {
   useEffect(() => {
     const fadeTimer = window.setTimeout(() => {
       setFadingOut(true);
+      markPageRevealed();
     }, 1200);
 
     const hideTimer = window.setTimeout(() => {
@@ -35,7 +37,7 @@ export const PageLoader: React.FC<PageLoaderProps> = ({ onComplete }) => {
       }`}
     >
       <motion.img
-        src="/img/logo.png"
+        src="https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894778/logo.webp"
         alt="Les Douceurs de Lê-Ci"
         initial={{ opacity: 0.35, scale: 0.88 }}
         animate={{ opacity: [0.6, 1, 0.6], scale: [0.94, 1.05, 0.94] }}
