@@ -14,12 +14,12 @@ export const PageLoader: React.FC<PageLoaderProps> = ({ onComplete }) => {
     const fadeTimer = window.setTimeout(() => {
       setFadingOut(true);
       markPageRevealed();
-    }, 1200);
+    }, 350);
 
     const hideTimer = window.setTimeout(() => {
       setHidden(true);
       onComplete?.();
-    }, 1650);
+    }, 650);
 
     return () => {
       window.clearTimeout(fadeTimer);
@@ -32,7 +32,7 @@ export const PageLoader: React.FC<PageLoaderProps> = ({ onComplete }) => {
   return (
     <div
       aria-label="Chargement"
-      className={`fixed inset-0 z-[9999] flex items-center justify-center bg-[#FDF8F2] transition-opacity duration-500 ${
+      className={`fixed inset-0 z-[9999] flex items-center justify-center bg-[#FDF8F2] transition-opacity duration-300 ${
         fadingOut ? 'opacity-0 pointer-events-none' : 'opacity-100'
       }`}
     >

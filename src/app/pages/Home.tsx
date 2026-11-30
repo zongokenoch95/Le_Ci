@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import { ImageWithFallback } from '../components/figma/ImageWithFallback';
 import { useCart } from '../context/CartContext';
-import { BIRTHDAY_CAKE_MODELS, WEDDING_CAKE_MODELS } from '../data/cakeModels';
 import { STATIC_MEDIA } from '../constants/media';
 import {
   REVEAL_VIEWPORT,
@@ -52,7 +51,7 @@ const signatureCreations: Array<{
     hidePrice: true,
     targetPath: '/sur-commande?signature=arzanier',
     image:
-      'https://res.cloudinary.com/v3tcser6/image/upload/v1795815511/WhatsApp_Image_2026-10-22_at_10.41.36_2.jpg',
+      'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_800/v1795815511/WhatsApp_Image_2026-10-22_at_10.41.36_2.jpg',
     description: 'Création signature à personnaliser (taille, suppléments et message).',
     isCake: true
   },
@@ -66,7 +65,7 @@ const signatureCreations: Array<{
     numericPrice: 5000,
     hidePrice: false,
     image:
-      'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795988268/le-ci/products/clean/dish_05_clean.jpg',
+      'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_800/v1795988268/le-ci/products/clean/dish_05_clean.jpg',
     description: 'Crêpes panés avec poignée de salade et frites.',
     isCake: false
   }
@@ -83,7 +82,7 @@ const productCategories = [
     description:
       'Assortiments de mini pizzas, mini burgers, nems, pastels, quiches et crêpes salées pour vos événements.',
     image:
-      'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795988272/le-ci/products/clean/dish_06_clean.jpg',
+      'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_800/v1795988272/le-ci/products/clean/dish_06_clean.jpg',
     badge: 'Assortiments salés',
     icon: UtensilsCrossed
   },
@@ -96,7 +95,7 @@ const productCategories = [
     description:
       'Mignardises, choux à la crème, cupcakes, crêpes sucrées, tiramisu et cakes gourmands faits maison.',
     image:
-      'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795988306/le-ci/products/clean/dish_13_clean.jpg',
+      'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_800/v1795988306/le-ci/products/clean/dish_13_clean.jpg',
     badge: 'Créations sucrées',
     icon: Sparkles
   },
@@ -108,7 +107,8 @@ const productCategories = [
     accentColor: '#C20A0A',
     description:
       'Pièces montées de 2 à 5 étages et gâteaux de réception confectionnés sur-mesure pour sublimer votre mariage.',
-    image: 'https://res.cloudinary.com/v3tcser6/image/upload/v1795811233/le-ci/cakes/mariage/1zLQIA_aCzjcfe2oqnAm3irc1FWkeqTEf.jpg',
+    image:
+      'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_800/v1795811233/le-ci/cakes/mariage/1zLQIA_aCzjcfe2oqnAm3irc1FWkeqTEf.jpg',
     badge: 'Sur commande',
     icon: Crown
   },
@@ -120,7 +120,8 @@ const productCategories = [
     accentColor: '#5DBA68',
     description:
       'Arzanier au moringa & bissap, Orsia au riz & teedo, Mokas, Forêt noire et créations glacées sur-mesure.',
-    image: 'https://res.cloudinary.com/v3tcser6/image/upload/v1795815511/WhatsApp_Image_2026-10-22_at_10.41.36_2.jpg',
+    image:
+      'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_800/v1795815511/WhatsApp_Image_2026-10-22_at_10.41.36_2.jpg',
     badge: 'Sur commande',
     icon: Cake
   }
@@ -208,7 +209,7 @@ export function Home() {
               muted
               loop
               playsInline
-              preload="auto"
+              preload="metadata"
               disablePictureInPicture
               disableRemotePlayback
               aria-hidden="true"
@@ -222,7 +223,7 @@ export function Home() {
           </div>
 
           <motion.div
-            variants={stagger(0.16, 0.2)}
+            variants={stagger(0.08, 0.05)}
             className="relative z-10 text-center max-w-4xl px-4 sm:px-6"
           >
             {/* Titre Hero : Bienvenue chez + logo Lê-Ci */}
@@ -265,7 +266,7 @@ export function Home() {
 
             {/* Garanties en bas du Hero */}
             <motion.ul
-              variants={stagger(0.1)}
+              variants={stagger(0.06)}
               className="mt-14 pt-8 border-t border-white/15 grid grid-cols-3 gap-4 text-white/90 max-w-xl mx-auto"
             >
               {[
@@ -320,7 +321,7 @@ export function Home() {
 
             {/* Grille des 4 Catégories */}
             <motion.ul
-              variants={stagger(0.12)}
+              variants={stagger(0.06)}
               initial="hidden"
               whileInView="visible"
               viewport={REVEAL_VIEWPORT}
@@ -343,13 +344,14 @@ export function Home() {
                       />
                       <Link
                         to={targetUrl}
-                        className={`relative bg-white/25 backdrop-blur-md border border-white/45 rounded-none overflow-hidden shadow-[0_1px_2px_rgba(43,18,4,0.06),0_8px_24px_rgba(43,18,4,0.08)] flex flex-col justify-between h-full ${focusRing}`}
+                        className={`relative bg-[#FDF8F2]/90 border border-white/60 rounded-none overflow-hidden shadow-[0_1px_2px_rgba(43,18,4,0.06),0_8px_24px_rgba(43,18,4,0.08)] flex flex-col justify-between h-full ${focusRing}`}
                       >
                         <div className="relative aspect-[4/5] rounded-none overflow-hidden">
                           <ImageWithFallback
                             src={cat.image}
                             alt={cat.title}
                             loading="lazy"
+                            decoding="async"
                             className={imageZoom}
                           />
                         </div>
@@ -423,7 +425,7 @@ export function Home() {
 
             {/* Grille des 2 produits phares */}
             <motion.ul
-              variants={stagger(0.12)}
+              variants={stagger(0.07)}
               initial="hidden"
               whileInView="visible"
               viewport={REVEAL_VIEWPORT}
@@ -452,7 +454,7 @@ export function Home() {
                       aria-hidden="true"
                       className={`${hoverShadowLayer} shadow-[0_4px_8px_rgba(0,0,0,0.2),0_20px_40px_-12px_rgba(0,0,0,0.55)]`}
                     />
-                    <div className="relative h-full bg-white/10 backdrop-blur-md border border-white/[0.14] text-[#FDF8F2] rounded-none overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.2),0_8px_24px_rgba(0,0,0,0.25)] flex flex-col justify-between">
+                    <div className="relative h-full bg-[#3A1B0A]/90 border border-white/[0.14] text-[#FDF8F2] rounded-none overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.2),0_8px_24px_rgba(0,0,0,0.25)] flex flex-col justify-between">
                       <span aria-hidden="true" className={`${hoverShadowLayer} bg-white/5`} />
 
                       <div>
@@ -462,6 +464,7 @@ export function Home() {
                             src={item.image}
                             alt={item.name}
                             loading="lazy"
+                            decoding="async"
                             className={imageZoom}
                           />
                         </div>
@@ -520,7 +523,7 @@ export function Home() {
           className="bg-gradient-to-b from-[#FDF8F2] via-[#FDF6EC] to-[#FDF8F2] py-16 sm:py-24"
         >
           <motion.div
-            variants={stagger(0.15)}
+            variants={stagger(0.08)}
             initial="hidden"
             whileInView="visible"
             viewport={REVEAL_VIEWPORT}
@@ -538,7 +541,7 @@ export function Home() {
             {/* État vide : aucune promotion en cours pour le moment */}
             <motion.div
               variants={popIn}
-              className="max-w-xl mx-auto bg-white/40 backdrop-blur-md text-[#2B1204] rounded-none border border-black/[0.06] shadow-[0_1px_2px_rgba(43,18,4,0.05),0_8px_24px_rgba(43,18,4,0.08)] p-8 sm:p-10 text-center"
+              className="max-w-xl mx-auto bg-white/85 text-[#2B1204] rounded-none border border-black/[0.06] shadow-[0_1px_2px_rgba(43,18,4,0.05),0_8px_24px_rgba(43,18,4,0.08)] p-8 sm:p-10 text-center"
             >
               <div className="w-12 h-12 rounded-full bg-[#FDF6EC] border border-[#F8BE40]/60 text-[#C20A0A] flex items-center justify-center mx-auto mb-4">
                 <Tag size={20} aria-hidden="true" />

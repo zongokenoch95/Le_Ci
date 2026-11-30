@@ -13,23 +13,23 @@ export const SPRING_UI: Transition = { type: 'spring', stiffness: 450, damping: 
 
 /** Durées (secondes) — les sorties sont toujours plus rapides que les entrées. */
 export const DURATION = {
-  micro: 0.15,
-  enter: 0.75,
-  exit: 0.3
+  micro: 0.14,
+  enter: 0.45,
+  exit: 0.22
 } as const;
 
-/** Viewport standard pour les révélations au scroll. */
-export const REVEAL_VIEWPORT = { once: true, amount: 0.25 } as const;
+/** Viewport standard pour les révélations au scroll (déclenchement précoce et fluide). */
+export const REVEAL_VIEWPORT = { once: true, amount: 0.08 } as const;
 
 /** Texte / blocs : légère montée + fondu (pas de scale pour ne pas déformer la typo). */
 export const fadeUp: Variants = {
-  hidden: { opacity: 0, y: 28 },
+  hidden: { opacity: 0, y: 16 },
   visible: { opacity: 1, y: 0, transition: { duration: DURATION.enter, ease: EASE_SNAPPY } }
 };
 
-/** Cartes : continuité spatiale depuis scale(0.95), jamais scale(0). */
+/** Cartes : continuité spatiale depuis scale(0.97), jamais scale(0). */
 export const popIn: Variants = {
-  hidden: { opacity: 0, y: 36, scale: 0.95 },
+  hidden: { opacity: 0, y: 20, scale: 0.97 },
   visible: {
     opacity: 1,
     y: 0,
