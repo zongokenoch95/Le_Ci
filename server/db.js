@@ -1646,35 +1646,49 @@ export async function creditLoyaltyOrderStamp({ phone, amountFcfa = 0, reason = 
 
 export async function creditOrderPoints(order) {
   if (!order) return null;
-  const targetPhone =
-    order.loyaltyPhone ||
-    order.loyalty_phone ||
-    order.payerPhone ||
-    order.payer_phone ||
-    order.customerPhone ||
-    order.customer_phone;
-  if (!targetPhone) return null;
 
   const settings = await getLoyaltySettings();
   if (!settings.enabled) return null;
 
-  const cleanPhone = normalizeBurkinaPhone(targetPhone) || String(targetPhone).replace(/\D/g, '').slice(-8);
-  if (!cleanPhone || cleanPhone.length < 8) return null;
+  // Priorité : compte fidélité connecté > numéro contact/WhatsApp du panier > numéro payeur Mobile Money
+  const rawCandidates = [
+    order.loyaltyPhone || order.loyalty_phone,
+    order.customerPhone || order.customer_phone,
+    order.payerPhone || order.payer_phone
+  ];
+  const candidatePhones = [];
+  for (const raw of rawCandidates) {
+    if (!raw) continue;
+    const clean = normalizeBurkinaPhone(raw) || String(raw).replace(/\D/g, '').slice(-8);
+    if (clean && clean.length >= 8 && !candidatePhones.includes(clean)) {
+      candidatePhones.push(clean);
+    }
+  }
+  if (candidatePhones.length === 0) return null;
 
   // Éviter le double crédit pour une même commande
   if (order.id) {
     const alreadyCredited = await get(
-      "SELECT id FROM loyalty_history WHERE order_id = ? AND type = 'EARN' LIMIT 1",
+      "SELECT phone FROM loyalty_history WHERE order_id = ? AND type = 'EARN' LIMIT 1",
       [order.id]
     );
     if (alreadyCredited) {
-      return getLoyaltyMember(cleanPhone);
+      return getLoyaltyMember(alreadyCredited.phone || candidatePhones[0]);
     }
   }
 
   // Ne pas créer automatiquement de compte fidélité : le client doit s'inscrire volontairement
-  const member = await get('SELECT * FROM loyalty_members WHERE phone = ?', [cleanPhone]);
-  if (!member) return null;
+  let member = null;
+  let cleanPhone = null;
+  for (const phone of candidatePhones) {
+    const found = await get('SELECT * FROM loyalty_members WHERE phone = ?', [phone]);
+    if (found) {
+      member = found;
+      cleanPhone = phone;
+      break;
+    }
+  }
+  if (!member || !cleanPhone) return null;
 
   const now = new Date().toISOString();
   const amount = Number(order.montantTotal || order.montant_total) || 0;

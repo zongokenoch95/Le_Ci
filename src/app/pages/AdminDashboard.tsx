@@ -2757,7 +2757,7 @@ export function AdminDashboard() {
             const url = URL.createObjectURL(blob);
             const link = document.createElement('a');
             link.href = url;
-            link.download = `ventes_les_douceurs_de_lissi_${statsPeriod}.csv`;
+            link.download = `ventes_les_douceurs_de_le_ci_${statsPeriod}.csv`;
             link.click();
             URL.revokeObjectURL(url);
           };

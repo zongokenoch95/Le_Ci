@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import QRCode from 'qrcode';
@@ -97,6 +97,7 @@ export function Payment() {
   const [enrolledSuccess, setEnrolledSuccess] = useState(false);
   const [enrollName, setEnrollName] = useState('');
   const [enrollPhone, setEnrollPhone] = useState('');
+  const [editingEnrollPhone, setEditingEnrollPhone] = useState(false);
 
   // Pré-remplir le nom et le numéro de transfert si le client est déjà reconnu dans le navigateur
   useEffect(() => {
@@ -109,27 +110,35 @@ export function Payment() {
       .catch(() => null);
   }, []);
 
-  // Vérifier statut fidélité dès que la commande est payée
+  // Vérifier statut fidélité dès que la commande est payée (priorité au numéro de contact saisi au panier)
   useEffect(() => {
-    const targetPhone = order?.loyaltyPhone || order?.customerPhone || order?.payerPhone || '';
+    const primaryPhone = order?.loyaltyPhone || order?.customerPhone || order?.payerPhone || '';
     if (order && (order.statut === 'EN_PREPARATION' || order.statut === 'PAYEE' || order.statut === 'PRETE')) {
       const cleanCustomerName =
         order.customerName && !order.customerName.startsWith('Client (')
           ? order.customerName
           : '';
-      setEnrollName(order.payerName || cleanCustomerName || '');
-      setEnrollPhone(targetPhone);
+      setEnrollName(cleanCustomerName || order.payerName || '');
+      setEnrollPhone(primaryPhone);
+      setEditingEnrollPhone(!primaryPhone);
 
       getLoyaltySettings().then(setLoyaltySettings).catch(() => null);
-      if (targetPhone) {
-        getLoyaltyMember(targetPhone)
-          .then((m) => {
-            setLoyaltyMember(m);
+      if (primaryPhone) {
+        getLoyaltyMember(primaryPhone)
+          .then(async (m) => {
+            if (m) {
+              setLoyaltyMember(m);
+            } else if (order.payerPhone && order.payerPhone !== primaryPhone) {
+              const fallbackMember = await getLoyaltyMember(order.payerPhone).catch(() => null);
+              setLoyaltyMember(fallbackMember);
+            } else {
+              setLoyaltyMember(null);
+            }
           })
           .catch(() => setLoyaltyMember(null));
       }
     }
-  }, [order?.statut, order?.payerPhone, order?.customerPhone]);
+  }, [order?.statut, order?.loyaltyPhone, order?.customerPhone, order?.payerPhone]);
 
   const handleEnrollLoyalty = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -143,7 +152,12 @@ export function Payment() {
       });
       setLoyaltyMember(res.member);
       setEnrolledSuccess(true);
-      navigate('/fidelite', { state: { member: res.member } });
+      try {
+        localStorage.setItem(
+          'le_ci_customer_loyalty',
+          JSON.stringify({ phone: res.member.phone, name: res.member.name })
+        );
+      } catch {}
     } catch (err: any) {
       alert(err.message || 'Erreur lors de l\'inscription');
     } finally {
@@ -387,10 +401,14 @@ export function Payment() {
   );
   const isCancelled = Boolean(order && order.statut === 'ANNULEE');
 
-  // Vider le panier uniquement lorsque le paiement est confirmé ; libérer le brouillon si annulée/expirée
+  const clearedCartForOrderRef = useRef<string | null>(null);
+
+  // Vider le panier une seule fois lorsque le paiement est confirmé ; libérer le brouillon si annulée/expirée
   useEffect(() => {
-    if (!order) return;
+    if (!order?.id) return;
     if (isPaid) {
+      if (clearedCartForOrderRef.current === order.id) return;
+      clearedCartForOrderRef.current = order.id;
       try {
         const pendingId = localStorage.getItem('le_ci_pending_order_id');
         if (!pendingId || pendingId === order.id) {
@@ -409,7 +427,7 @@ export function Payment() {
         }
       } catch {}
     }
-  }, [order, isPaid, isCancelled, clearCart]);
+  }, [order?.id, isPaid, isCancelled, clearCart]);
 
   if (loading) {
     return (
@@ -455,7 +473,7 @@ export function Payment() {
               initial={{ opacity: 0, scale: 0.95 }}
               animate={{ opacity: 1, scale: 1 }}
               exit={{ opacity: 0 }}
-              className="bg-white rounded-3xl p-8 sm:p-10 shadow-2xl border-2 border-[#F8BE40] text-center relative overflow-hidden"
+              className="bg-white rounded-3xl p-8 sm:p-10 shadow-[0_14px_44px_rgba(43,18,4,0.12)] border border-black/5 text-center relative overflow-hidden"
             >
 
               <motion.div
@@ -477,17 +495,10 @@ export function Payment() {
               {/* Programme de Fidélité */}
               <div className="max-w-lg mx-auto mb-8">
                 {loyaltyMember ? (
-                  <div className="bg-gradient-to-br from-[#111827] to-[#1F2937] text-white p-6 rounded-3xl border border-purple-500/40 shadow-xl text-left relative overflow-hidden">
-                    <div className="flex items-center justify-between mb-3">
-                      <div className="flex items-center gap-2 text-purple-300 font-bold text-xs uppercase tracking-wider">
-                        <Crown size={16} />
-                        <span>Les Douceurs de Lissi</span>
-                      </div>
-
-                    </div>
-
-                    <h3 className="text-lg font-black text-white mb-1">
-                      {enrolledSuccess ? '🎉 Inscription Réussie !' : 'Commande enregistrée sur votre carte !'}
+                  <div className="bg-gradient-to-br from-[#111827] to-[#1F2937] text-white p-6 rounded-3xl border border-white/10 shadow-[0_12px_32px_rgba(17,24,39,0.28)] text-left relative overflow-hidden">
+                    <h3 className="text-lg font-black text-white mb-1 flex items-center gap-2">
+                      <Crown size={18} className="text-[#F8BE40] shrink-0" />
+                      <span>{enrolledSuccess ? '🎉 Inscription Réussie !' : 'Commande enregistrée sur votre carte !'}</span>
                     </h3>
                     <p className="text-xs text-gray-300 mb-4">
                       Progression actuelle :{' '}
@@ -501,14 +512,17 @@ export function Payment() {
                     </p>
 
                     <button
+                      type="button"
                       onClick={() => {
-                        localStorage.setItem('le_ci_customer_loyalty', JSON.stringify({
-                          phone: loyaltyMember.phone,
-                          name: loyaltyMember.name
-                        }));
-                        navigate('/fidelite');
+                        try {
+                          localStorage.setItem('le_ci_customer_loyalty', JSON.stringify({
+                            phone: loyaltyMember.phone,
+                            name: loyaltyMember.name
+                          }));
+                        } catch {}
+                        navigate('/fidelite', { state: { member: loyaltyMember } });
                       }}
-                      className="w-full py-2.5 px-4 rounded-full bg-[#F8BE40] hover:bg-[#e5ac2e] text-[#2B1204] border-2 border-[#F8BE40] font-extrabold text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full py-2.5 px-4 rounded-full bg-[#F8BE40] hover:bg-[#e5ac2e] text-[#2B1204] font-extrabold text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer"
                     >
                       <Gift size={16} />
                       <span>Accéder à mon Espace Fidélité</span>
@@ -516,7 +530,7 @@ export function Payment() {
                     </button>
                   </div>
                 ) : (
-                  <div className="bg-white p-6 rounded-3xl border-2 border-[#F8BE40] shadow-xl text-left relative overflow-hidden">
+                  <div className="bg-white p-6 rounded-3xl border border-black/5 shadow-[0_10px_30px_rgba(43,18,4,0.1)] text-left relative overflow-hidden">
 
 
                     <h3 className="text-lg font-black text-gray-900 mb-1">
@@ -527,33 +541,58 @@ export function Payment() {
                     </p>
 
                     <form onSubmit={handleEnrollLoyalty} className="space-y-3">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                        <div>
-                          <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">Votre Nom</label>
-                          <input
-                            type="text"
-                            required
-                            value={enrollName}
-                            onChange={(e) => setEnrollName(e.target.value)}
-                            className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#5DBA68]"
-                          />
+                      <div>
+                        <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">
+                          Nom d'utilisateur
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          placeholder="Ex: Aminata Ouédraogo"
+                          value={enrollName}
+                          onChange={(e) => setEnrollName(e.target.value)}
+                          className="w-full px-3.5 py-2.5 text-xs border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#5DBA68]"
+                        />
+                      </div>
+
+                      {!editingEnrollPhone && enrollPhone ? (
+                        <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#FAF8F5] border border-black/5 text-[11px] text-gray-600">
+                          <span>
+                            Compte lié au numéro :{' '}
+                            <strong className="text-[#2B1204] font-bold">{enrollPhone}</strong>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setEditingEnrollPhone(true)}
+                            className="text-[11px] font-bold text-[#581C87] hover:underline cursor-pointer shrink-0"
+                          >
+                            Modifier
+                          </button>
                         </div>
+                      ) : (
                         <div>
-                          <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">Numéro de transfert</label>
+                          <label className="block text-[10px] font-bold text-gray-500 uppercase mb-1">
+                            Numéro de téléphone (identifiant)
+                          </label>
                           <input
                             type="tel"
                             required
+                            placeholder="Ex: 76 00 00 00"
                             value={enrollPhone}
                             onChange={(e) => setEnrollPhone(e.target.value)}
-                            className="w-full px-3 py-2 text-xs border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#5DBA68]"
+                            className="w-full px-3.5 py-2.5 text-xs border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#5DBA68]"
                           />
                         </div>
-                      </div>
+                      )}
+
+                      <p className="text-[11px] text-gray-500">
+                        Vous pourrez ajouter un mot de passe plus tard dans votre espace fidélité pour le sécuriser.
+                      </p>
 
                       <button
                         type="submit"
                         disabled={enrolling}
-                        className="w-full py-3 px-4 rounded-full bg-[#F8BE40] hover:bg-[#e5ac2e] text-[#2B1204] border-2 border-[#F8BE40] font-extrabold text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer"
+                        className="w-full py-3 px-4 rounded-full bg-[#F8BE40] hover:bg-[#e5ac2e] text-[#2B1204] font-extrabold text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                       >
                         <UserCheck size={16} />
                         <span>{enrolling ? 'Inscription en cours...' : `M'inscrire`}</span>
@@ -564,7 +603,7 @@ export function Payment() {
               </div>
 
               {/* Récapitulatif ticket (Reçu officiel en 3 sections) */}
-              <div className="bg-[#FAF8F5] rounded-2xl p-6 border-2 border-[#F8BE40] text-left max-w-lg mx-auto mb-8 space-y-5">
+              <div className="bg-[#FAF8F5] rounded-2xl p-6 border border-black/5 shadow-[0_8px_24px_rgba(43,18,4,0.08)] text-left max-w-lg mx-auto mb-8 space-y-5">
                 <div className="flex justify-between items-center text-xs pb-3 border-b border-gray-200">
                   <span className="font-mono font-bold text-gray-700">Commande {order.id}</span>
                   <span className="font-mono font-bold text-[#581C87] bg-purple-100 px-2.5 py-0.5 rounded-full">Réf : {order.codeReference}</span>
@@ -642,8 +681,9 @@ export function Payment() {
 
               <div className="flex justify-center">
                 <button
+                  type="button"
                   onClick={() => navigate('/catalogue')}
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#F8BE40] hover:bg-[#e5ac2e] text-[#2B1204] border-2 border-[#F8BE40] text-xs font-extrabold shadow-md transition cursor-pointer"
+                  className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-[#F8BE40] hover:bg-[#e5ac2e] text-[#2B1204] text-xs font-extrabold shadow-md transition cursor-pointer"
                 >
                   <ArrowLeft size={16} />
                   <span>Retourner à mes achats</span>

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 
 export interface CartItem {
   id: number | string;
@@ -77,7 +77,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [items]);
 
-  const addToCart = (product: {
+  const addToCart = useCallback((product: {
     id: number | string;
     name: string;
     price?: string;
@@ -125,13 +125,13 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
       ];
     });
-  };
+  }, []);
 
-  const removeFromCart = (id: number | string) => {
+  const removeFromCart = useCallback((id: number | string) => {
     setItems((prev) => prev.filter((item) => String(item.id) !== String(id)));
-  };
+  }, []);
 
-  const updateQuantity = (id: number | string, delta: number) => {
+  const updateQuantity = useCallback((id: number | string, delta: number) => {
     setItems((prev) => {
       return prev.map((item) => {
         if (String(item.id) === String(id)) {
@@ -141,35 +141,38 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return item;
       });
     });
-  };
+  }, []);
 
-  const clearCart = () => {
-    setItems([]);
-  };
+  const clearCart = useCallback(() => {
+    setItems((prev) => (prev.length === 0 ? prev : []));
+  }, []);
 
   const totalItems = items.reduce((sum, item) => sum + (Number.isFinite(Number(item.quantity)) ? Number(item.quantity) : 0), 0);
   const totalAmount = items.reduce((sum, item) => sum + ((Number.isFinite(Number(item.numericPrice)) ? Number(item.numericPrice) : 0) * (Number.isFinite(Number(item.quantity)) ? Number(item.quantity) : 0)), 0);
 
-  const openCart = () => setIsOpen(true);
-  const closeCart = () => setIsOpen(false);
-  const toggleCart = () => setIsOpen((prev) => !prev);
+  const openCart = useCallback(() => setIsOpen(true), []);
+  const closeCart = useCallback(() => setIsOpen(false), []);
+  const toggleCart = useCallback(() => setIsOpen((prev) => !prev), []);
+
+  const contextValue = useMemo(
+    () => ({
+      items,
+      addToCart,
+      removeFromCart,
+      updateQuantity,
+      clearCart,
+      totalItems,
+      totalAmount,
+      isOpen,
+      openCart,
+      closeCart,
+      toggleCart
+    }),
+    [items, addToCart, removeFromCart, updateQuantity, clearCart, totalItems, totalAmount, isOpen, openCart, closeCart, toggleCart]
+  );
 
   return (
-    <CartContext.Provider
-      value={{
-        items,
-        addToCart,
-        removeFromCart,
-        updateQuantity,
-        clearCart,
-        totalItems,
-        totalAmount,
-        isOpen,
-        openCart,
-        closeCart,
-        toggleCart
-      }}
-    >
+    <CartContext.Provider value={contextValue}>
       {children}
     </CartContext.Provider>
   );
