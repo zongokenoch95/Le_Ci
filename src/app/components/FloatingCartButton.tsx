@@ -7,7 +7,7 @@ export function FloatingCartButton() {
   const { totalItems, totalAmount } = useCart();
   const { pathname } = useLocation();
 
-  const hiddenRoutes = ['/panier', '/paiement', '/pay', '/admin'];
+  const hiddenRoutes = ['/panier', '/paiement', '/pay', '/portailLECI2026'];
   const shouldHide =
     totalItems <= 0 || hiddenRoutes.some((route) => pathname.startsWith(route));
 

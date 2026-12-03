@@ -319,7 +319,7 @@ export function AdminDashboard() {
     const token = getAuthToken();
     const stored = getStoredAdminUser();
     if (!token || !stored) {
-      navigate('/admin/login', { replace: true });
+      navigate('/portailLECI2026/login', { replace: true });
       return;
     }
     setCurrentUser(stored);
@@ -340,7 +340,7 @@ export function AdminDashboard() {
   // Déconnexion
   const handleLogout = () => {
     removeAuthToken();
-    navigate('/admin/login', { replace: true });
+    navigate('/portailLECI2026/login', { replace: true });
   };
 
   // Chargement des commandes et des paiements orphelins

@@ -33,7 +33,7 @@ export function AdminLogin() {
     const token = getAuthToken();
     const user = getStoredAdminUser();
     if (token && user) {
-      navigate('/admin', { replace: true });
+      navigate('/portailLECI2026', { replace: true });
     }
 
     // Détecter si on a été redirigé suite à une session expirée
@@ -55,7 +55,7 @@ export function AdminLogin() {
     try {
       const res = await loginAdmin({ email, password });
       if (res.success && res.token) {
-        navigate('/admin', { replace: true });
+        navigate('/portailLECI2026', { replace: true });
       }
     } catch (err: any) {
       setErrorMessage(err.message || 'Identifiants invalides ou compte restreint.');

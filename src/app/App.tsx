@@ -27,7 +27,7 @@ const Cart = lazy(() => import('./pages/Cart').then((m) => ({ default: m.Cart })
 function AppShell() {
   const location = useLocation();
   const navigate = useNavigate();
-  const isAdminRoute = location.pathname.startsWith('/admin');
+  const isAdminRoute = location.pathname.startsWith('/portailLECI2026');
   const showSecondaryNav = !isAdminRoute && location.pathname !== '/';
 
   return (
@@ -67,8 +67,8 @@ function AppShell() {
             <Route path="/panier" element={<Cart />} />
             
             {/* Espace Administration Isolé (Authentification Forte & RBAC) */}
-            <Route path="/admin/login" element={<AdminLogin />} />
-            <Route path="/admin" element={<AdminDashboard />} />
+            <Route path="/portailLECI2026/login" element={<AdminLogin />} />
+            <Route path="/portailLECI2026" element={<AdminDashboard />} />
 
             {/* Fidélité & Paiement */}
             <Route path="/fidelite" element={<Loyalty />} />
