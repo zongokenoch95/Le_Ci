@@ -230,7 +230,7 @@ export function Home() {
             <h1 className="flex flex-col items-center justify-center gap-4 sm:gap-6 mb-5">
               <motion.span
                 variants={fadeUp}
-                className="font-gotham-pro text-lg sm:text-2xl md:text-3xl font-bold uppercase text-[#FDF8F2] tracking-[0.18em] leading-tight"
+                className="font-antigritas font-light text-2xl sm:text-3xl md:text-4xl text-[#FDF8F2] tracking-wide leading-tight"
               >
                 Bienvenue chez
               </motion.span>
@@ -248,7 +248,7 @@ export function Home() {
             {/* Slogan */}
             <motion.p
               variants={fadeUp}
-              className="font-fredoka text-sm sm:text-base md:text-lg text-[#FDF8F2] font-normal mb-8 max-w-2xl mx-auto leading-relaxed"
+              className="font-antigritas font-light text-lg sm:text-xl md:text-2xl text-[#FDF8F2] mb-8 max-w-2xl mx-auto leading-relaxed tracking-wide"
             >
               La croisée entre la santé consciente, le plaisir gourmand et la fierté locale.
             </motion.p>
