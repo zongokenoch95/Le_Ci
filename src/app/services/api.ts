@@ -260,7 +260,7 @@ export async function addPayTokenPayerNumber(token: string, phone: string): Prom
 }
 
 export async function getUnmatchedPayments(): Promise<UnmatchedPayment[]> {
-  const res = await fetch(`${API_BASE}/unmatched-payments`);
+  const res = await fetch(`${API_BASE}/unmatched-payments`, { headers: authHeaders() });
   if (!res.ok) throw new Error('Erreur chargement paiements orphelins');
   const data = await res.json();
   return data.payments || [];
@@ -273,7 +273,7 @@ export async function resolveUnmatchedPayment(paymentId: number, orderId: string
 }> {
   const res = await fetch(`${API_BASE}/unmatched-payments/${paymentId}/resolve`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: authHeaders(),
     body: JSON.stringify({ orderId })
   });
   if (!res.ok) {
@@ -284,48 +284,33 @@ export async function resolveUnmatchedPayment(paymentId: number, orderId: string
 }
 
 export async function cancelOrder(id: string): Promise<{ success: boolean; order: Order }> {
-  const res = await fetch(`${API_BASE}/orders/${id}/cancel`, { method: 'POST' });
+  const res = await fetch(`${API_BASE}/orders/${id}/cancel`, { method: 'POST', headers: authHeaders() });
   if (!res.ok) throw new Error('Impossible d\'annuler la commande');
   return res.json();
 }
 
 export async function getAdminOrders(status?: string): Promise<Order[]> {
   const url = status ? `${API_BASE}/orders?status=${encodeURIComponent(status)}` : `${API_BASE}/orders`;
-  const res = await fetch(url);
+  const res = await fetch(url, { headers: authHeaders() });
   if (!res.ok) throw new Error('Erreur chargement commandes');
   return res.json();
 }
 
 export async function validateOrder(id: string): Promise<{ success: boolean; order: Order }> {
-  const res = await fetch(`${API_BASE}/orders/${id}/validate`, { method: 'POST' });
+  const res = await fetch(`${API_BASE}/orders/${id}/validate`, { method: 'POST', headers: authHeaders() });
   if (!res.ok) throw new Error('Erreur validation commande');
   return res.json();
 }
 
 export async function finishOrder(id: string): Promise<{ success: boolean; order: Order }> {
-  const res = await fetch(`${API_BASE}/orders/${id}/finish`, { method: 'POST' });
+  const res = await fetch(`${API_BASE}/orders/${id}/finish`, { method: 'POST', headers: authHeaders() });
   if (!res.ok) throw new Error('Erreur marquage commande prête');
   return res.json();
 }
 
 export async function deliverOrder(id: string): Promise<{ success: boolean; order: Order }> {
-  const res = await fetch(`${API_BASE}/orders/${id}/deliver`, { method: 'POST' });
+  const res = await fetch(`${API_BASE}/orders/${id}/deliver`, { method: 'POST', headers: authHeaders() });
   if (!res.ok) throw new Error('Erreur marquage commande livrée');
-  return res.json();
-}
-
-export async function simulateWebhook(payload: {
-  message?: string;
-  amount?: number;
-  phone?: string;
-  codeReference?: string;
-  txId?: string;
-}): Promise<any> {
-  const res = await fetch(`${API_BASE}/webhooks/simulate`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
   return res.json();
 }
 
@@ -379,7 +364,7 @@ export async function getLoyaltySettings(): Promise<LoyaltySettings> {
 export async function updateLoyaltySettings(settings: Partial<LoyaltySettings>): Promise<{ success: boolean; settings: LoyaltySettings }> {
   const res = await fetch(`${API_BASE}/loyalty/settings`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers: authHeaders(),
     body: JSON.stringify(settings)
   });
   if (!res.ok) throw new Error('Erreur mise à jour paramètres fidélité');
@@ -396,7 +381,7 @@ export async function getLoyaltyMember(phone: string): Promise<LoyaltyMember | n
 }
 
 export async function getAllLoyaltyMembers(): Promise<LoyaltyMember[]> {
-  const res = await fetch(`${API_BASE}/loyalty/members`);
+  const res = await fetch(`${API_BASE}/loyalty/members`, { headers: authHeaders() });
   if (!res.ok) throw new Error('Erreur chargement membres fidélité');
   return res.json();
 }
@@ -417,14 +402,14 @@ export async function addLoyaltyOrderStamp(data: {
 }
 
 export async function redeemLoyaltyPoints(data: {
-  phone: string;
+  phone?: string;
   pointsToRedeem: number;
   orderId?: string;
 }): Promise<{ success: boolean; discountAmount: number; remainingPoints: number; tier: string }> {
   const res = await fetch(`${API_BASE}/loyalty/redeem`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data)
+    headers: customerAuthHeaders(),
+    body: JSON.stringify({ pointsToRedeem: data.pointsToRedeem, orderId: data.orderId })
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
@@ -441,7 +426,7 @@ export async function adjustLoyaltyMember(data: {
 }): Promise<{ success: boolean; member: LoyaltyMember }> {
   const res = await fetch(`${API_BASE}/loyalty/adjust`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: authHeaders(),
     body: JSON.stringify(data)
   });
   if (!res.ok) {
@@ -499,7 +484,7 @@ export async function loginWithPin(pin: string): Promise<{ success: boolean; emp
 }
 
 export async function getEmployees(): Promise<Employee[]> {
-  const res = await fetch(`${API_BASE}/employees`);
+  const res = await fetch(`${API_BASE}/employees`, { headers: authHeaders() });
   if (!res.ok) throw new Error('Erreur chargement des employés');
   return res.json();
 }
@@ -507,7 +492,7 @@ export async function getEmployees(): Promise<Employee[]> {
 export async function addEmployee(data: { name: string; pin: string; role: string }): Promise<{ success: boolean; employee: Employee }> {
   const res = await fetch(`${API_BASE}/employees`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: authHeaders(),
     body: JSON.stringify(data)
   });
   if (!res.ok) {
@@ -518,84 +503,10 @@ export async function addEmployee(data: { name: string; pin: string; role: strin
 }
 
 export async function deleteEmployee(id: number): Promise<{ success: boolean }> {
-  const res = await fetch(`${API_BASE}/employees/${id}`, { method: 'DELETE' });
+  const res = await fetch(`${API_BASE}/employees/${id}`, { method: 'DELETE', headers: authHeaders() });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.error || 'Erreur suppression employé');
-  }
-  return res.json();
-}
-
-// ==========================================
-// RÉCOMPENSES & COUPONS (fidelity.md)
-// ==========================================
-
-export async function getLoyaltyRewards(): Promise<LoyaltyReward[]> {
-  const res = await fetch(`${API_BASE}/loyalty/rewards`);
-  if (!res.ok) throw new Error('Erreur chargement des récompenses');
-  return res.json();
-}
-
-export async function createLoyaltyReward(data: {
-  title: string;
-  description?: string;
-  points_cost: number;
-  category?: string;
-  image?: string;
-}): Promise<{ success: boolean; reward: any }> {
-  const res = await fetch(`${API_BASE}/loyalty/rewards`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data)
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || 'Erreur création récompense');
-  }
-  return res.json();
-}
-
-export async function deleteLoyaltyReward(id: number): Promise<{ success: boolean }> {
-  const res = await fetch(`${API_BASE}/loyalty/rewards/${id}`, { method: 'DELETE' });
-  if (!res.ok) throw new Error('Erreur suppression récompense');
-  return res.json();
-}
-
-export async function claimRewardCoupon(data: {
-  phone: string;
-  rewardId: number;
-}): Promise<{ success: boolean; code: string; rewardTitle: string; pointsSpent: number; remainingPoints: number }> {
-  const res = await fetch(`${API_BASE}/loyalty/coupons/claim`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data)
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || 'Erreur échange récompense');
-  }
-  return res.json();
-}
-
-export async function getMemberCoupons(phone: string): Promise<LoyaltyCoupon[]> {
-  const clean = phone.replace(/\D/g, '').slice(-8);
-  const res = await fetch(`${API_BASE}/loyalty/coupons/member/${clean}`);
-  if (!res.ok) throw new Error('Erreur lecture coupons');
-  return res.json();
-}
-
-export async function validateCouponCode(data: {
-  code: string;
-  staffName?: string;
-}): Promise<{ success: boolean; message: string; coupon: LoyaltyCoupon }> {
-  const res = await fetch(`${API_BASE}/loyalty/coupons/validate`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data)
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || 'Coupon invalide ou déjà utilisé');
   }
   return res.json();
 }
@@ -607,7 +518,7 @@ export async function recordClientVisit(data: {
 }): Promise<{ success: boolean; message: string; member: LoyaltyMember }> {
   const res = await fetch(`${API_BASE}/loyalty/record-visit`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: authHeaders(),
     body: JSON.stringify(data)
   });
   if (!res.ok) {
@@ -1039,6 +950,19 @@ export async function updateProduct(id: number, data: Partial<Product>): Promise
   return res.json();
 }
 
+export async function toggleProductAvailability(id: number, is_available: boolean): Promise<{ success: boolean; product: Product; message: string }> {
+  const res = await fetch(`${API_BASE}/products/${id}/availability`, {
+    method: 'PATCH',
+    headers: authHeaders(),
+    body: JSON.stringify({ is_available })
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Erreur lors du changement de disponibilité du plat');
+  }
+  return res.json();
+}
+
 export async function deleteProduct(id: number): Promise<{ success: boolean; message: string }> {
   const res = await fetch(`${API_BASE}/products/${id}`, { method: 'DELETE', headers: authHeaders() });
   if (!res.ok) {
@@ -1101,6 +1025,26 @@ export async function getMe(): Promise<{ success: boolean; user: AdminUser }> {
     throw new Error('Session expirée ou non autorisée');
   }
   return res.json();
+}
+
+export async function updateMyAdminCredentials(data: {
+  currentPassword: string;
+  name?: string;
+  email?: string;
+  newPassword?: string;
+}): Promise<{ success: boolean; token: string; user: AdminUser; message: string }> {
+  const res = await fetch(`${API_BASE}/auth/me`, {
+    method: 'PUT',
+    headers: authHeaders(),
+    body: JSON.stringify(data)
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(payload.error || 'Erreur lors de la mise à jour de vos accès');
+  }
+  if (payload.token) setAuthToken(payload.token);
+  if (payload.user) setStoredAdminUser(payload.user);
+  return payload;
 }
 
 export async function getAdminUsers(): Promise<AdminUser[]> {

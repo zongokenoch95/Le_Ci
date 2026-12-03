@@ -68,7 +68,6 @@ import {
   finishOrder, 
   deliverOrder, 
   cancelOrder, 
-  simulateWebhook, 
   Order, 
   getStoredAdminUser,
   getAuthToken,
@@ -76,6 +75,7 @@ import {
   AdminUser,
   getAdminUsers,
   createAdminUser,
+  updateMyAdminCredentials,
   updateAdminUserStatus,
   deleteAdminUser,
   getLoyaltySettings, 
@@ -83,14 +83,11 @@ import {
   getAllLoyaltyMembers, 
   addLoyaltyOrderStamp, 
   adjustLoyaltyMember, 
-  getLoyaltyRewards, 
-  createLoyaltyReward, 
-  deleteLoyaltyReward, 
-  validateCouponCode, 
   recordClientVisit,
   getProducts,
   createProduct,
   updateProduct,
+  toggleProductAvailability,
   deleteProduct,
   getProductCategories,
   addProductCategory,
@@ -102,7 +99,6 @@ import {
   AdminDetailedStats,
   LoyaltySettings, 
   LoyaltyMember, 
-  LoyaltyReward,
   getDeliverySettings,
   updateDeliverySettings,
   DeliverySettings,
@@ -154,7 +150,7 @@ export function AdminDashboard() {
   const [currentUser, setCurrentUser] = useState<AdminUser | null>(getStoredAdminUser());
   const isGerant = currentUser?.role === 'gerant';
 
-  const [activeTab, setActiveTab] = useState<'orders' | 'menu' | 'stats' | 'loyalty' | 'team' | 'simulator' | 'delivery'>('orders');
+  const [activeTab, setActiveTab] = useState<'orders' | 'menu' | 'stats' | 'loyalty' | 'team' | 'delivery'>('orders');
   const [adminTheme, setAdminTheme] = useState<'dark' | 'light'>(() => {
     try {
       return localStorage.getItem('le_ci_admin_theme') === 'light' ? 'light' : 'dark';
@@ -217,10 +213,9 @@ export function AdminDashboard() {
     orders: 'Commande',
     menu: 'Gestion des Plats',
     stats: 'Statistiques & Ventes',
-    loyalty: 'Fidélité & Coupons',
-    team: "Gestion de l'Équipe",
-    delivery: 'Livraison',
-    simulator: 'Simulateur OM'
+    loyalty: 'Fidélité',
+    team: 'Utilisateurs',
+    delivery: 'Livraison'
   };
   const [orders, setOrders] = useState<Order[]>([]);
   const [unmatchedPayments, setUnmatchedPayments] = useState<UnmatchedPayment[]>([]);
@@ -235,7 +230,7 @@ export function AdminDashboard() {
     return () => clearInterval(t);
   }, []);
 
-  // État Gestion de l'équipe (RBAC)
+  // État Utilisateurs & Mes accès (RBAC)
   const [teamUsers, setTeamUsers] = useState<AdminUser[]>([]);
   const [loadingTeam, setLoadingTeam] = useState(false);
   const [newUserForm, setNewUserForm] = useState({
@@ -244,6 +239,13 @@ export function AdminDashboard() {
     password: '',
     role: 'employe' as 'gerant' | 'employe'
   });
+  const [myCredsForm, setMyCredsForm] = useState({
+    name: '',
+    email: '',
+    currentPassword: '',
+    newPassword: ''
+  });
+  const [savingMyCreds, setSavingMyCreds] = useState(false);
   const [teamMessage, setTeamMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Retour visuel rapide sur les actions du dashboard
@@ -308,19 +310,9 @@ export function AdminDashboard() {
   const [detailedStats, setDetailedStats] = useState<AdminDetailedStats | null>(null);
   const [loadingStats, setLoadingStats] = useState(false);
 
-  // Simulation Webhook OM
-  const [simPhone, setSimPhone] = useState('70123456');
-  const [simAmount, setSimAmount] = useState('1500');
-  const [simCodeRef, setSimCodeRef] = useState('');
-  const [simResult, setSimResult] = useState<any>(null);
-  const [simulating, setSimulating] = useState(false);
-
   // Fidélité
   const [loyaltySettings, setLoyaltySettings] = useState<LoyaltySettings | null>(null);
   const [loyaltyMembers, setLoyaltyMembers] = useState<LoyaltyMember[]>([]);
-  const [loyaltyRewards, setLoyaltyRewards] = useState<LoyaltyReward[]>([]);
-  const [couponCodeInput, setCouponCodeInput] = useState('');
-  const [couponValidationResult, setCouponValidationResult] = useState<any>(null);
 
   // Contrôle de session au montage
   useEffect(() => {
@@ -331,11 +323,16 @@ export function AdminDashboard() {
       return;
     }
     setCurrentUser(stored);
+    setMyCredsForm((prev) => ({
+      ...prev,
+      name: stored.name || '',
+      email: stored.email || ''
+    }));
   }, [navigate]);
 
   // Si un employé tente d'accéder à un onglet réservé au gérant, on le force sur les commandes
   useEffect(() => {
-    if (!isGerant && ['menu', 'stats', 'team', 'simulator'].includes(activeTab)) {
+    if (!isGerant && ['stats', 'team', 'delivery'].includes(activeTab)) {
       setActiveTab('orders');
     }
   }, [isGerant, activeTab]);
@@ -401,7 +398,6 @@ export function AdminDashboard() {
 
   // Chargement des plats et des catégories
   const loadProducts = async () => {
-    if (!isGerant) return;
     try {
       setLoadingProducts(true);
       const [list, cats] = await Promise.all([
@@ -558,14 +554,12 @@ export function AdminDashboard() {
   // Chargement fidélité
   const loadLoyaltyData = async () => {
     try {
-      const [s, m, r] = await Promise.all([
+      const [s, m] = await Promise.all([
         getLoyaltySettings().catch(() => null),
-        getAllLoyaltyMembers().catch(() => []),
-        getLoyaltyRewards().catch(() => [])
+        getAllLoyaltyMembers().catch(() => [])
       ]);
       if (s) setLoyaltySettings(s);
       setLoyaltyMembers(m);
-      setLoyaltyRewards(r);
     } catch (err) {
       console.error(err);
     }
@@ -641,14 +635,14 @@ export function AdminDashboard() {
   useEffect(() => {
     if (!currentUser) return;
     loadOrders();
+    loadProducts();
+    loadLoyaltyData();
 
     if (isGerant) {
       loadTeam();
-      loadProducts();
       loadDetailedStats();
       loadDeliverySettings();
     }
-    loadLoyaltyData();
 
     // Connexion WebSocket pour notifications temps réel
     const socket = getSocket();
@@ -716,7 +710,42 @@ export function AdminDashboard() {
     }
   };
 
-  // Actions Gestion de l'équipe (RBAC)
+  // Actions Utilisateurs & Mes accès (RBAC)
+  const handleUpdateMyCredentials = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!myCredsForm.currentPassword.trim()) {
+      setTeamMessage({ type: 'error', text: 'Veuillez saisir votre mot de passe actuel pour confirmer.' });
+      return;
+    }
+    if (myCredsForm.newPassword.trim() && myCredsForm.newPassword.trim().length < 8) {
+      setTeamMessage({ type: 'error', text: 'Le nouveau mot de passe doit comporter au moins 8 caractères.' });
+      return;
+    }
+    setSavingMyCreds(true);
+    setTeamMessage(null);
+    try {
+      const res = await updateMyAdminCredentials({
+        currentPassword: myCredsForm.currentPassword,
+        name: myCredsForm.name.trim(),
+        email: myCredsForm.email.trim(),
+        newPassword: myCredsForm.newPassword.trim() || undefined
+      });
+      setCurrentUser(res.user);
+      setMyCredsForm({
+        name: res.user.name || '',
+        email: res.user.email || '',
+        currentPassword: '',
+        newPassword: ''
+      });
+      setTeamMessage({ type: 'success', text: res.message || 'Vos accès ont été mis à jour avec succès !' });
+      loadTeam();
+    } catch (err: any) {
+      setTeamMessage({ type: 'error', text: err.message || 'Erreur lors de la mise à jour de vos accès' });
+    } finally {
+      setSavingMyCreds(false);
+    }
+  };
+
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newUserForm.name || !newUserForm.email || !newUserForm.password) {
@@ -1067,7 +1096,7 @@ export function AdminDashboard() {
   const handleToggleProductAvailability = async (p: Product) => {
     try {
       const nextState = !Boolean(p.is_available);
-      await updateProduct(p.id, { is_available: nextState });
+      await toggleProductAvailability(p.id, nextState);
       await loadProducts();
       triggerFeedback(`Plat « ${p.name} » ${nextState ? 'activé' : 'masqué'}.`);
     } catch (err: any) {
@@ -1083,22 +1112,6 @@ export function AdminDashboard() {
       triggerFeedback(`Plat « ${name} » supprimé.`);
     } catch (err: any) {
       triggerFeedback(err.message || 'Erreur suppression', 'error');
-    }
-  };
-
-  // Validation Coupon
-  const handleValidateCoupon = async () => {
-    if (!couponCodeInput.trim()) return;
-    try {
-      const res = await validateCouponCode({
-        code: couponCodeInput.trim(),
-        staffName: currentUser?.name || 'Personnel'
-      });
-      setCouponValidationResult(res);
-      setCouponCodeInput('');
-      loadLoyaltyData();
-    } catch (err: any) {
-      alert(err.message || 'Coupon invalide ou expiré');
     }
   };
 
@@ -1198,34 +1211,32 @@ export function AdminDashboard() {
             )}
           </button>
 
-          {isGerant && (
-            <>
-              <button
-                type="button"
-                onClick={() => selectTab('menu')}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-bold transition cursor-pointer ${
-                  activeTab === 'menu'
-                    ? 'bg-amber-500/15 text-[#F8BE40] border border-amber-500/35 shadow-sm'
-                    : 'text-gray-300 hover:bg-white/5 hover:text-white border border-transparent'
-                }`}
-              >
-                <UtensilsCrossed size={17} />
-                <span>Gestion des Plats</span>
-              </button>
+          <button
+            type="button"
+            onClick={() => selectTab('menu')}
+            className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-bold transition cursor-pointer ${
+              activeTab === 'menu'
+                ? 'bg-amber-500/15 text-[#F8BE40] border border-amber-500/35 shadow-sm'
+                : 'text-gray-300 hover:bg-white/5 hover:text-white border border-transparent'
+            }`}
+          >
+            <UtensilsCrossed size={17} />
+            <span>Gestion des Plats</span>
+          </button>
 
-              <button
-                type="button"
-                onClick={() => selectTab('stats')}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-bold transition cursor-pointer ${
-                  activeTab === 'stats'
-                    ? 'bg-amber-500/15 text-[#F8BE40] border border-amber-500/35 shadow-sm'
-                    : 'text-gray-300 hover:bg-white/5 hover:text-white border border-transparent'
-                }`}
-              >
-                <BarChart3 size={17} />
-                <span>Statistiques & Ventes</span>
-              </button>
-            </>
+          {isGerant && (
+            <button
+              type="button"
+              onClick={() => selectTab('stats')}
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-bold transition cursor-pointer ${
+                activeTab === 'stats'
+                  ? 'bg-amber-500/15 text-[#F8BE40] border border-amber-500/35 shadow-sm'
+                  : 'text-gray-300 hover:bg-white/5 hover:text-white border border-transparent'
+              }`}
+            >
+              <BarChart3 size={17} />
+              <span>Statistiques & Ventes</span>
+            </button>
           )}
 
           <button
@@ -1238,7 +1249,7 @@ export function AdminDashboard() {
             }`}
           >
             <Award size={17} />
-            <span>Fidélité & Coupons</span>
+            <span>Fidélité</span>
           </button>
 
           {isGerant && (
@@ -1254,25 +1265,11 @@ export function AdminDashboard() {
               >
                 <div className="flex items-center gap-3">
                   <Users size={17} />
-                  <span>Gestion de l'Équipe</span>
+                  <span>Utilisateurs</span>
                 </div>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 font-bold">
                   {teamUsers.length}
                 </span>
-              </button>
-
-
-              <button
-                type="button"
-                onClick={() => selectTab('simulator')}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-bold transition cursor-pointer ${
-                  activeTab === 'simulator'
-                    ? 'bg-amber-500/15 text-[#F8BE40] border border-amber-500/35 shadow-sm'
-                    : 'text-gray-300 hover:bg-white/5 hover:text-white border border-transparent'
-                }`}
-              >
-                <Zap size={17} className="text-amber-400" />
-                <span>Simulateur OM</span>
               </button>
             </>
           )}
@@ -2089,17 +2086,17 @@ export function AdminDashboard() {
         )}
 
         {/* ============================================================ */}
-        {/* ONGLET 2 : GESTION DE L'ÉQUIPE (RÉSERVÉ GÉRANT UNIQUEMENT)   */}
+        {/* ONGLET 2 : UTILISATEURS (RÉSERVÉ GÉRANT UNIQUEMENT)          */}
         {/* ============================================================ */}
         {activeTab === 'team' && isGerant && (
           <div className="space-y-8">
             <div>
               <h2 className="text-2xl font-black text-white flex items-center gap-2">
                 <Users className="text-[#D4AF37]" size={26} />
-                <span>Gestion de l'Équipe & Rôles RBAC</span>
+                <span>Utilisateurs</span>
               </h2>
               <p className="text-xs text-gray-400 mt-1">
-                Générez des accès pour votre brigade de cuisine, attribuez les permissions et bloquez instantanément un collaborateur en cas de départ.
+                Modifiez vos propres identifiants gérant, créez des accès collaborateurs et contrôlez les permissions.
               </p>
             </div>
 
@@ -2113,6 +2110,78 @@ export function AdminDashboard() {
                 <span>{teamMessage.text}</span>
               </div>
             )}
+
+            {/* Modifier mes propres accès (Gérant) */}
+            <div className="bg-[#1E293B] p-6 rounded-3xl border border-white/10">
+              <h3 className="text-base font-extrabold text-white mb-1 flex items-center gap-2">
+                <Lock className="text-[#D4AF37]" size={18} />
+                <span>Modifier mes accès (Gérant)</span>
+              </h3>
+              <p className="text-xs text-gray-400 mb-4">
+                Changez votre nom, votre email ou votre mot de passe de connexion. Le mot de passe actuel est obligatoire pour valider.
+              </p>
+
+              <form onSubmit={handleUpdateMyCredentials} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">
+                    Mon Nom
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={myCredsForm.name}
+                    onChange={(e) => setMyCredsForm({ ...myCredsForm, name: e.target.value })}
+                    className="w-full px-4 py-2.5 bg-[#0F172A] border border-gray-700 rounded-xl text-white text-xs focus:ring-2 focus:ring-[#D4AF37] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">
+                    Mon Email de connexion
+                  </label>
+                  <input
+                    type="email"
+                    required
+                    value={myCredsForm.email}
+                    onChange={(e) => setMyCredsForm({ ...myCredsForm, email: e.target.value })}
+                    className="w-full px-4 py-2.5 bg-[#0F172A] border border-gray-700 rounded-xl text-white text-xs focus:ring-2 focus:ring-[#D4AF37] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">
+                    Mot de passe actuel *
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    value={myCredsForm.currentPassword}
+                    onChange={(e) => setMyCredsForm({ ...myCredsForm, currentPassword: e.target.value })}
+                    placeholder="Mot de passe actuel"
+                    className="w-full px-4 py-2.5 bg-[#0F172A] border border-gray-700 rounded-xl text-white text-xs focus:ring-2 focus:ring-[#D4AF37] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">
+                    Nouveau mot de passe (optionnel)
+                  </label>
+                  <input
+                    type="password"
+                    value={myCredsForm.newPassword}
+                    onChange={(e) => setMyCredsForm({ ...myCredsForm, newPassword: e.target.value })}
+                    placeholder="Min. 8 caractères"
+                    className="w-full px-4 py-2.5 bg-[#0F172A] border border-gray-700 rounded-xl text-white text-xs focus:ring-2 focus:ring-[#D4AF37] focus:outline-none"
+                  />
+                </div>
+                <div className="sm:col-span-2 lg:col-span-4 flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={savingMyCreds}
+                    className="px-6 py-2.5 rounded-xl bg-[#D4AF37] hover:bg-[#c29d2b] text-black font-extrabold text-xs shadow-lg transition cursor-pointer disabled:opacity-50"
+                  >
+                    {savingMyCreds ? 'Enregistrement...' : 'Enregistrer mes nouveaux accès'}
+                  </button>
+                </div>
+              </form>
+            </div>
 
             {/* Formulaire Nouvel Accès */}
             <div className="bg-[#1E293B] p-6 rounded-3xl border border-white/10">
@@ -2296,12 +2365,11 @@ export function AdminDashboard() {
         )}
 
         {/* ============================================================ */}
-        {/* ONGLET 3 : GESTION DES PLATS (RÉSERVÉ GÉRANT)                 */}
-        {/* 3 SECTIONS : 1. Section Menu | 2. Section Catégorie | 3. Section Sous-catégorie */}
+        {/* ONGLET 3 : GESTION DES PLATS (GÉRANT COMPLET / EMPLOYÉ : MASQUER-ACTIVER) */}
         {/* ============================================================ */}
-        {activeTab === 'menu' && isGerant && (
+        {activeTab === 'menu' && (
           <div className="space-y-8">
-            {/* En-tête + Navigation des 3 sections du module */}
+            {/* En-tête + Navigation des sections du module */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-[#1E293B] p-5 rounded-3xl border border-white/10">
               <div>
                 <h2 className="text-2xl font-black text-white flex items-center gap-2">
@@ -2309,53 +2377,59 @@ export function AdminDashboard() {
                   <span>Module Gestion des Plats du Menu</span>
                 </h2>
                 <p className="text-xs text-gray-400 mt-1">
-                  Organisé en 3 sections : <strong>Section Menu</strong> (plats), <strong>Section Catégorie</strong> et <strong>Section Sous-catégorie</strong>.
+                  {isGerant ? (
+                    <>Organisé en 3 sections : <strong>Section Menu</strong> (plats), <strong>Section Catégorie</strong> et <strong>Section Sous-catégorie</strong>.</>
+                  ) : (
+                    <>Vous pouvez <strong>activer ou masquer</strong> la disponibilité des plats en temps réel.</>
+                  )}
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setMenuSubSection('all')}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
-                    menuSubSection === 'all'
-                      ? 'bg-[#D4AF37] text-black shadow-md'
-                      : 'bg-[#0F172A] text-gray-300 border border-white/10 hover:bg-white/10'
-                  }`}
-                >
-                  Toutes les sections
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMenuSubSection('plats')}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer flex items-center gap-1.5 ${
-                    menuSubSection === 'plats'
-                      ? 'bg-[#D4AF37] text-black shadow-md'
-                      : 'bg-[#0F172A] text-gray-300 border border-white/10 hover:bg-white/10'
-                  }`}
-                >
-                  <UtensilsCrossed size={13} />
-                  <span>1. Section Menu ({products.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMenuSubSection('categories')}
-                  className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer flex items-center gap-1.5 ${
-                    menuSubSection === 'categories'
-                      ? 'bg-[#D4AF37] text-black shadow-md'
-                      : 'bg-[#0F172A] text-gray-300 border border-white/10 hover:bg-white/10'
-                  }`}
-                >
-                  <Layers size={13} />
-                  <span>2. Section Catégorie ({productCategories.length})</span>
-                </button>
-              </div>
+              {isGerant && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setMenuSubSection('all')}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                      menuSubSection === 'all'
+                        ? 'bg-[#D4AF37] text-black shadow-md'
+                        : 'bg-[#0F172A] text-gray-300 border border-white/10 hover:bg-white/10'
+                    }`}
+                  >
+                    Toutes les sections
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMenuSubSection('plats')}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer flex items-center gap-1.5 ${
+                      menuSubSection === 'plats'
+                        ? 'bg-[#D4AF37] text-black shadow-md'
+                        : 'bg-[#0F172A] text-gray-300 border border-white/10 hover:bg-white/10'
+                    }`}
+                  >
+                    <UtensilsCrossed size={13} />
+                    <span>1. Section Menu ({products.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMenuSubSection('categories')}
+                    className={`px-3.5 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer flex items-center gap-1.5 ${
+                      menuSubSection === 'categories'
+                        ? 'bg-[#D4AF37] text-black shadow-md'
+                        : 'bg-[#0F172A] text-gray-300 border border-white/10 hover:bg-white/10'
+                    }`}
+                  >
+                    <Layers size={13} />
+                    <span>2. Section Catégorie ({productCategories.length})</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* ================================================================= */}
-            {/* SECTION 1 : MENU (CRÉER, MODIFIER, SUPPRIMER N'IMPORTE QUEL PLAT) */}
+            {/* SECTION 1 : MENU (PLATS)                                          */}
             {/* ================================================================= */}
-            {(menuSubSection === 'all' || menuSubSection === 'plats') && (
+            {(!isGerant || menuSubSection === 'all' || menuSubSection === 'plats') && (
               <div className="bg-[#1E293B]/60 p-5 sm:p-6 rounded-3xl border border-white/10 space-y-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-white/10">
                   <div>
@@ -2367,17 +2441,21 @@ export function AdminDashboard() {
                       <span>Section Menu — Gestion des Plats ({products.length})</span>
                     </h3>
                     <p className="text-xs text-gray-400">
-                      Créez, modifiez ou supprimez n'importe quel plat (Signature de la maison, Douceurs salées, Douceurs sucrées, Paquets, Gâteaux).
+                      {isGerant
+                        ? "Créez, modifiez ou supprimez n'importe quel plat (Signature de la maison, Douceurs salées, Douceurs sucrées, Paquets, Gâteaux)."
+                        : "Cliquez sur Actif / Masqué pour rendre un plat disponible ou indisponible sur la boutique."}
                     </p>
                   </div>
 
-                  <button
-                    onClick={handleOpenAddProduct}
-                    className="px-5 py-2.5 rounded-2xl bg-[#D4AF37] hover:bg-[#c29d2b] text-black font-extrabold text-xs flex items-center gap-2 shadow-lg transition cursor-pointer self-start sm:self-auto"
-                  >
-                    <Plus size={16} />
-                    <span>Nouveau Plat</span>
-                  </button>
+                  {isGerant && (
+                    <button
+                      onClick={handleOpenAddProduct}
+                      className="px-5 py-2.5 rounded-2xl bg-[#D4AF37] hover:bg-[#c29d2b] text-black font-extrabold text-xs flex items-center gap-2 shadow-lg transition cursor-pointer self-start sm:self-auto"
+                    >
+                      <Plus size={16} />
+                      <span>Nouveau Plat</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* Filtres et recherche plats */}
@@ -2493,22 +2571,24 @@ export function AdminDashboard() {
                               <span>{product.is_available ? 'Actif' : 'Masqué'}</span>
                             </button>
 
-                            <div className="flex gap-1.5">
-                              <button
-                                onClick={() => handleOpenEditProduct(product)}
-                                title="Modifier ce plat"
-                                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
-                              >
-                                <Edit3 size={14} />
-                              </button>
-                              <button
-                                onClick={() => handleDeleteProduct(product.id, product.name)}
-                                title="Supprimer ce plat"
-                                className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 transition cursor-pointer"
-                              >
-                                <Trash2 size={14} />
-                              </button>
-                            </div>
+                            {isGerant && (
+                              <div className="flex gap-1.5">
+                                <button
+                                  onClick={() => handleOpenEditProduct(product)}
+                                  title="Modifier ce plat"
+                                  className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition cursor-pointer"
+                                >
+                                  <Edit3 size={14} />
+                                </button>
+                                <button
+                                  onClick={() => handleDeleteProduct(product.id, product.name)}
+                                  title="Supprimer ce plat"
+                                  className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 transition cursor-pointer"
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            )}
                           </div>
                         </div>
                       );
@@ -2518,9 +2598,9 @@ export function AdminDashboard() {
             )}
 
             {/* ================================================================= */}
-            {/* SECTION 2 : CATÉGORIE (GÉRER LES CATÉGORIES DE PRODUITS)          */}
+            {/* SECTION 2 : CATÉGORIE (GÉRER LES CATÉGORIES DE PRODUITS — GÉRANT) */}
             {/* ================================================================= */}
-            {(menuSubSection === 'all' || menuSubSection === 'categories') && (
+            {isGerant && (menuSubSection === 'all' || menuSubSection === 'categories') && (
               <div className="bg-[#1E293B] p-5 sm:p-6 rounded-3xl border border-white/10 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/10">
                   <div>
@@ -3216,33 +3296,6 @@ export function AdminDashboard() {
                 )}
               </div>
 
-              {/* Validation Rapide Coupon (secondaire) */}
-              <div className="p-5 rounded-3xl bg-[#111827] border border-white/10 max-w-xl">
-                <h3 className="text-sm font-bold text-white mb-2">Validation Coupon Caisse (si existant)</h3>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={couponCodeInput}
-                    onChange={(e) => setCouponCodeInput(e.target.value.toUpperCase())}
-                    placeholder="ex: CPN-9X2A"
-                    className="flex-1 px-4 py-2.5 bg-[#0B1120] border border-white/10 rounded-xl text-white font-mono text-xs focus:ring-2 focus:ring-[#F8BE40] focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleValidateCoupon}
-                    className="px-5 py-2.5 bg-[#F8BE40] text-[#111827] font-extrabold text-xs rounded-xl shadow transition cursor-pointer"
-                  >
-                    Valider
-                  </button>
-                </div>
-
-                {couponValidationResult && (
-                  <div className="mt-4 p-4 rounded-2xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-300 text-xs">
-                    ✅ <strong>{couponValidationResult.message}</strong> — {couponValidationResult.coupon.reward_title}
-                  </div>
-                )}
-              </div>
-
               {/* Modal +1 commande manuelle */}
               <AnimatePresence>
                 {stampModalMember && (
@@ -3493,88 +3546,6 @@ export function AdminDashboard() {
           </div>
         )}
 
-        {activeTab === 'simulator' && isGerant && (
-          <div className="space-y-6 max-w-xl">
-            <div>
-              <h2 className="text-2xl font-black text-white flex items-center gap-2">
-                <Zap className="text-[#D4AF37]" size={26} />
-                <span>Simulateur Webhook Orange Money</span>
-              </h2>
-              <p className="text-xs text-gray-400 mt-1">
-                Testez la réconciliation automatique instantanée en simulant un SMS de caisse MacroDroid.
-              </p>
-            </div>
-
-            <div className="p-6 rounded-3xl bg-[#1E293B] border border-white/10 space-y-4">
-              <div>
-                <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">
-                  Numéro Client
-                </label>
-                <input
-                  type="text"
-                  value={simPhone}
-                  onChange={(e) => setSimPhone(e.target.value)}
-                  className="w-full px-4 py-2 bg-[#0F172A] border border-gray-700 rounded-xl text-white text-xs font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">
-                  Montant (FCFA)
-                </label>
-                <input
-                  type="number"
-                  value={simAmount}
-                  onChange={(e) => setSimAmount(e.target.value)}
-                  className="w-full px-4 py-2 bg-[#0F172A] border border-gray-700 rounded-xl text-white text-xs font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">
-                  Code Réf Marchand (optionnel)
-                </label>
-                <input
-                  type="text"
-                  value={simCodeRef}
-                  onChange={(e) => setSimCodeRef(e.target.value)}
-                  placeholder="ex: K9X2"
-                  className="w-full px-4 py-2 bg-[#0F172A] border border-gray-700 rounded-xl text-white text-xs font-mono"
-                />
-              </div>
-
-              <button
-                disabled={simulating}
-                onClick={async () => {
-                  setSimulating(true);
-                  try {
-                    const res = await simulateWebhook({
-                      phone: simPhone,
-                      amount: Number(simAmount),
-                      codeReference: simCodeRef || undefined
-                    });
-                    setSimResult(res);
-                    loadOrders();
-                    loadDetailedStats();
-                  } catch (err: any) {
-                    alert(err.message || 'Erreur');
-                  } finally {
-                    setSimulating(false);
-                  }
-                }}
-                className="w-full py-3 bg-[#D4AF37] hover:bg-[#c29d2b] text-black font-extrabold text-xs rounded-xl shadow-lg transition cursor-pointer"
-              >
-                {simulating ? 'Envoi du SMS...' : 'Déclencher Webhook SMS Orange Money'}
-              </button>
-
-              {simResult && (
-                <pre className="p-4 rounded-xl bg-black/60 border border-white/10 text-[11px] text-emerald-400 overflow-x-auto">
-                  {JSON.stringify(simResult, null, 2)}
-                </pre>
-              )}
-            </div>
-          </div>
-        )}
       </main>
 
       {/* MODAL AJOUT / ÉDITION DE PLAT (GÉRANT) */}

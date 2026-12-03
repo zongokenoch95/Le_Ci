@@ -12,6 +12,7 @@ export const STATIC_MEDIA = {
   aboutCover: 'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894797/tarte-cover.webp',
   whatsapp: 'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894811/whatsapp.webp',
   orangeMoney: 'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894779/Orange.webp',
+  maxit: 'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1796260646/unnamed.png',
   moovMoney: 'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894778/moov.webp',
   wave: 'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894810/wave_1.webp'
 } as const;

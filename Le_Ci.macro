@@ -64,7 +64,7 @@
             },
             {
               "paramName": "x-webhook-secret",
-              "paramValue": "resto_secret_2026"
+              "paramValue": "REMPLACER_PAR_TON_WEBHOOK_SECRET_RAILWAY"
             }
           ],
           "localFileUri": "",

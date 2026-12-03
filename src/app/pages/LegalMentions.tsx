@@ -37,10 +37,10 @@ export const LegalMentions: React.FC = () => {
 
           <section className="space-y-2 pt-4 border-t border-[#F6C58E]/50">
             <h2 className="font-adapt text-base sm:text-lg font-extrabold text-[#2B1204]">
-              2. Hébergement
+              2. Hébergement & Sous-traitants techniques
             </h2>
             <p className="text-[#2B1204]/85">
-              Le site et son infrastructure applicative sont hébergés sur une plateforme cloud sécurisée garantissant la disponibilité des services et la protection des échanges via protocole HTTPS.
+              Le site applicatif et sa base de données PostgreSQL sont hébergés sur la plateforme cloud <strong>Railway</strong>, et les médias (photographies et vidéos des créations) sont distribués via le CDN <strong>Cloudinary</strong>. Ces infrastructures sont situées hors du Burkina Faso et assurent le chiffrement intégral des échanges via le protocole <strong>HTTPS (TLS)</strong>.
             </p>
           </section>
 
@@ -58,11 +58,25 @@ export const LegalMentions: React.FC = () => {
           <section className="space-y-2 pt-4 border-t border-[#F6C58E]/50">
             <h2 className="font-adapt text-base sm:text-lg font-extrabold text-[#2B1204] flex items-center gap-2">
               <ShieldCheck size={18} className="text-[#5DBA68]" />
-              4. Données personnelles & Confidentialité
+              4. Données personnelles, Sécurité & Droits (Burkina Faso)
             </h2>
             <p className="text-[#2B1204]/85">
-              Les informations recueillies lors de la passation de commande ou de l'inscription au programme de fidélité (nom, numéro de téléphone, quartier de livraison) sont utilisées exclusivement pour la préparation, la livraison et le suivi de vos commandes. Elles ne sont ni cédées ni vendues à des tiers.
+              Conformément à la <strong>Loi n° 001-2021/AN du 30 mars 2021</strong> portant protection des personnes à l'égard du traitement des données à caractère personnel au Burkina Faso (sous le contrôle de la <strong>CIL — Commission de l'Informatique et des Libertés</strong>) et à la <strong>Loi n° 014-2024/ALT</strong> relative à la sécurité des systèmes d'information (<strong>ANSSI Burkina Faso</strong>) :
             </p>
+            <ul className="list-disc pl-5 space-y-1.5 text-[#2B1204]/80">
+              <li>
+                <strong>Finalité :</strong> les informations recueillies (nom, numéro de téléphone/WhatsApp, quartier de livraison, historique de fidélité) servent exclusivement à la préparation, la livraison, le suivi de commande et la gestion de vos points fidélité. Elles ne sont ni vendues ni cédées à des tiers.
+              </li>
+              <li>
+                <strong>Sécurité :</strong> les échanges sont chiffrés en HTTPS, les mots de passe / codes PIN sont hachés de manière irréversible (bcrypt) et l'accès aux données administratives est strictement contrôlé par rôle.
+              </li>
+              <li>
+                <strong>Conservation :</strong> les données de commandes et de fidélité sont conservées uniquement pendant la durée nécessaire au suivi commercial et aux obligations comptables applicables.
+              </li>
+              <li>
+                <strong>Vos droits :</strong> vous disposez d'un droit d'accès, de rectification, d'opposition et de suppression de vos données et de votre compte fidélité, exerçable à tout moment par email (<strong>contact@lesdouceursdeleci.com</strong>) ou via notre WhatsApp officiel.
+              </li>
+            </ul>
           </section>
 
           <section className="space-y-2 pt-4 border-t border-[#F6C58E]/50">

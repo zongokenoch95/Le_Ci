@@ -14,17 +14,71 @@ import db from './db.js';
 
 const app = express();
 app.set('trust proxy', 1);
+app.disable('x-powered-by');
 const PORT = process.env.PORT || 3001;
+const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 const server = http.createServer(app);
 
+// ==========================================
+// CORS STRICT & EN-TÊTES HTTP DE SÉCURITÉ
+// ==========================================
+const DEFAULT_PROD_ORIGINS = [
+  'https://web-production-416f2217.up.railway.app'
+];
+const EXTRA_ORIGINS = (process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+const ALLOWED_ORIGINS = new Set([...DEFAULT_PROD_ORIGINS, ...EXTRA_ORIGINS]);
+
+function isOriginAllowed(origin) {
+  if (!origin) return true; // Requêtes même origine ou clients non-navigateur (MacroDroid)
+  if (!IS_PRODUCTION) return true;
+  if (ALLOWED_ORIGINS.has(origin)) return true;
+  return false;
+}
+
+const corsOptions = {
+  origin: (origin, callback) => {
+    if (isOriginAllowed(origin)) return callback(null, true);
+    return callback(new Error('Origine non autorisée par CORS'));
+  },
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  credentials: true
+};
+
 const io = new Server(server, {
-  cors: {
-    origin: '*',
-    methods: ['GET', 'POST', 'PATCH', 'DELETE']
-  }
+  cors: corsOptions
 });
 
-app.use(cors());
+app.use(cors(corsOptions));
+
+// 4 en-têtes HTTP de sécurité essentiels (+ Referrer-Policy)
+app.use((req, res, next) => {
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  if (IS_PRODUCTION) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  res.setHeader(
+    'Content-Security-Policy',
+    [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline'",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://fonts.cdnfonts.com",
+      "font-src 'self' data: https://fonts.gstatic.com https://fonts.cdnfonts.com",
+      "img-src 'self' data: blob: https://res.cloudinary.com https://*.tile.openstreetmap.org https://images.unsplash.com",
+      "media-src 'self' blob: https://res.cloudinary.com",
+      "connect-src 'self' ws: wss: https://api.cloudinary.com https://res.cloudinary.com https://nominatim.openstreetmap.org",
+      "frame-ancestors 'none'",
+      "base-uri 'self'",
+      "form-action 'self'"
+    ].join('; ')
+  );
+  next();
+});
+
 app.use(express.json({
   limit: '20mb',
   verify: (req, res, buf) => {
@@ -37,7 +91,29 @@ app.use(express.text({ type: ['text/*', 'application/text'] }));
 // ==========================================
 // AUTHENTIFICATION JWT & RBAC
 // ==========================================
-const JWT_SECRET = process.env.JWT_SECRET || 'leci_super_secret_jwt_key_2026_restopremium';
+const FORBIDDEN_DEFAULT_SECRETS = new Set([
+  'leci_super_secret_jwt_key_2026_restopremium',
+  'resto_secret_2026',
+  'changez_moi_en_production',
+  'changez_moi_avec_une_cle_aleatoire_longue_en_production',
+  'changez_moi_et_reporter_dans_macrodroid'
+]);
+
+function resolveServerSecret(envName, devFallback) {
+  const value = (process.env[envName] || '').trim();
+  if (IS_PRODUCTION) {
+    if (!value || value.length < 32 || FORBIDDEN_DEFAULT_SECRETS.has(value)) {
+      console.error(
+        `❌ [Sécurité] Variable ${envName} manquante, trop courte (< 32 caractères) ou égale à une valeur par défaut en production.`
+      );
+      process.exit(1);
+    }
+    return value;
+  }
+  return value || devFallback;
+}
+
+const JWT_SECRET = resolveServerSecret('JWT_SECRET', 'dev_only_local_jwt_secret_not_for_prod');
 
 export async function authenticateJwt(req, res, next) {
   const authHeader = req.headers['authorization'];
@@ -168,8 +244,67 @@ const apiLimiter = rateLimit({
   }
 });
 
+// Limite stricte anti-brute-force Connexion Admin : 5 échecs / 15 minutes / IP
+const adminAuthLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  validate: { xForwardedForHeader: false },
+  message: {
+    success: false,
+    error: 'Trop de tentatives de connexion échouées. Veuillez réessayer dans 15 minutes.'
+  },
+  handler: async (req, res, next, options) => {
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+    console.warn(`🚫 [Auth Rate Limit Admin] IP ${ip} bloquée sur ${req.path}`);
+    try {
+      await db.logAuditEvent({
+        eventType: 'AUTH_RATE_LIMITED',
+        ipAddress: ip,
+        rawPayload: JSON.stringify({ email: req.body?.email || undefined }),
+        result: 'REJECTED',
+        details: `IP ${ip} bloquée — >5 échecs de connexion Admin en 15 min sur ${req.path}`
+      });
+    } catch (e) {}
+    res.status(options.statusCode).json(options.message);
+  }
+});
+
+// Limite anti-brute-force Connexion Fidélité Client : 10 échecs / 15 minutes / IP
+const customerAuthLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 10,
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  validate: { xForwardedForHeader: false },
+  message: {
+    success: false,
+    error: 'Trop de tentatives de connexion échouées. Veuillez réessayer dans 15 minutes.'
+  },
+  handler: async (req, res, next, options) => {
+    const ip = req.ip || req.socket?.remoteAddress || 'unknown';
+    console.warn(`🚫 [Auth Rate Limit Client] IP ${ip} bloquée sur ${req.path}`);
+    try {
+      await db.logAuditEvent({
+        eventType: 'CUSTOMER_AUTH_RATE_LIMITED',
+        ipAddress: ip,
+        rawPayload: JSON.stringify({ phone: req.body?.phone || undefined }),
+        result: 'REJECTED',
+        details: `IP ${ip} bloquée — >10 échecs de connexion Fidélité en 15 min sur ${req.path}`
+      });
+    } catch (e) {}
+    res.status(options.statusCode).json(options.message);
+  }
+});
+
 // Appliquer le rate limiting
 app.use('/api/webhooks', webhookLimiter);
+app.use('/api/auth/login', adminAuthLimiter);
+app.use('/api/auth/pin', adminAuthLimiter);
+app.use('/api/loyalty/login', customerAuthLimiter);
 app.use('/api', apiLimiter);
 
 // Middleware de tolérance JSON mobile (SMS / MacroDroid)
@@ -201,14 +336,28 @@ io.on('connection', (socket) => {
     if (orderId) socket.leave(`order:${orderId}`);
   });
 
-  socket.on('join:admin', () => {
-    socket.join('staff:admin');
+  socket.on('join:admin', async (rawToken) => {
+    try {
+      const token =
+        (typeof rawToken === 'string' && rawToken.trim()) ||
+        (typeof socket.handshake?.auth?.token === 'string' && socket.handshake.auth.token.trim()) ||
+        '';
+      if (!token) return;
+      const decoded = jwt.verify(token, JWT_SECRET);
+      const user = await db.getAdminUserById(decoded.id);
+      if (!user || user.status === 'blocked') return;
+      if (user.role === 'gerant' || user.role === 'employe') {
+        socket.join('staff:admin');
+      }
+    } catch {
+      // Token invalide ou expiré : accès refusé silencieusement
+    }
   });
 });
 
 export function emitOrderCreated(order) {
   io.to('staff:admin').emit('order:created', order);
-  io.emit('order:new', order);
+  io.to('staff:admin').emit('order:new', order);
 }
 
 export function emitOrderValidated(order) {
@@ -369,13 +518,17 @@ export function parsePaymentNotification(rawText) {
 // ==========================================
 // WEBHOOK RECONCILIATION (avec audit intégré)
 // ==========================================
-const WEBHOOK_SECRET = process.env.WEBHOOK_SECRET || 'resto_secret_2026';
+const WEBHOOK_SECRET = resolveServerSecret('WEBHOOK_SECRET', 'dev_only_local_webhook_secret');
 
 export function verifyWebhookSecret(req) {
   const secretHeader = req.headers['x-webhook-secret'] || req.headers['x-secret-token'];
   const secretQuery = req.query.secret;
-  const provided = secretHeader || secretQuery;
-  return Boolean(provided && provided === WEBHOOK_SECRET);
+  const provided = String(secretHeader || secretQuery || '');
+  if (!provided || !WEBHOOK_SECRET) return false;
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(WEBHOOK_SECRET, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
 }
 
 async function handleWebhook(req, res) {
@@ -508,21 +661,6 @@ app.post([
   '/api/webhooks/orange-money-notification'
 ], handleWebhook);
 
-// Simulation de test directe depuis l'UI ou curl
-app.post('/api/webhooks/simulate', async (req, res) => {
-  const { message, amount, phone, codeReference, txId } = req.body;
-  const mockBody = {
-    message: message || `Paiement de ${amount || 75} FCFA recu de ${phone || '70123456'} ref ${codeReference || ''} Trans ID: ${txId || ('SIM-' + Date.now())}.`,
-    amount,
-    phone,
-    codeReference,
-    transactionRef: txId || ('SIM-' + Date.now())
-  };
-  req.body = mockBody;
-  req.headers['x-webhook-secret'] = WEBHOOK_SECRET;
-  return handleWebhook(req, res);
-});
-
 // ==========================================
 // ROUTES REST COMMANDES
 // ==========================================
@@ -562,9 +700,9 @@ app.put('/api/orders/:id', async (req, res) => {
   }
 });
 
-// Liste des commandes (avec filtre de statut)
+// Liste des commandes (avec filtre de statut) — Gérant & Employé uniquement
 // Une commande EN_ATTENTE_DE_PAIEMENT n'apparaît dans le Dashboard qu'à partir du moment où le client a saisi le nom et le numéro de transfert
-app.get('/api/orders', async (req, res) => {
+app.get('/api/orders', authenticateJwt, requireRole(['gerant', 'employe']), async (req, res) => {
   try {
     const allOrders = await db.getAllOrders();
     const orders = allOrders.filter(o => {
@@ -768,7 +906,7 @@ app.post('/api/pay/:token/payer-numbers', setPaySecurityHeaders, payTokenIpLimit
 });
 
 // Liste des numéros payeurs autorisés d'une commande (pour le Dashboard / KDS)
-app.get('/api/orders/:id/payer-numbers', async (req, res) => {
+app.get('/api/orders/:id/payer-numbers', authenticateJwt, requireRole(['gerant', 'employe']), async (req, res) => {
   try {
     const numbers = await db.getOrderPayerNumbers(req.params.id);
     res.json({ success: true, numbers });
@@ -778,7 +916,7 @@ app.get('/api/orders/:id/payer-numbers', async (req, res) => {
 });
 
 // Liste des paiements orphelins (unmatched_payments) pour le caissier (§10.9 point 6)
-app.get('/api/unmatched-payments', async (req, res) => {
+app.get('/api/unmatched-payments', authenticateJwt, requireRole(['gerant', 'employe']), async (req, res) => {
   try {
     const payments = await db.getUnmatchedPayments();
     res.json({ success: true, payments });
@@ -788,7 +926,7 @@ app.get('/api/unmatched-payments', async (req, res) => {
 });
 
 // Associer manuellement un paiement orphelin à une commande (§10.9 point 6)
-app.post('/api/unmatched-payments/:id/resolve', async (req, res) => {
+app.post('/api/unmatched-payments/:id/resolve', authenticateJwt, requireRole(['gerant', 'employe']), async (req, res) => {
   try {
     const { orderId } = req.body || {};
     if (!orderId) return res.status(400).json({ error: 'Veuillez sélectionner une commande à associer' });
@@ -821,7 +959,7 @@ app.post('/api/orders/:id/cancel', async (req, res) => {
 });
 
 // Validation manuelle (Caisse / Admin)
-app.post('/api/orders/:id/validate', async (req, res) => {
+app.post('/api/orders/:id/validate', authenticateJwt, requireRole(['gerant', 'employe']), async (req, res) => {
   try {
     const order = await db.validateOrder(req.params.id);
     emitOrderValidated(order);
@@ -835,7 +973,7 @@ app.post('/api/orders/:id/validate', async (req, res) => {
 });
 
 // Marquer comme prête
-app.post('/api/orders/:id/finish', async (req, res) => {
+app.post('/api/orders/:id/finish', authenticateJwt, requireRole(['gerant', 'employe']), async (req, res) => {
   try {
     const order = await db.finishOrder(req.params.id);
     emitOrderReady(order);
@@ -846,7 +984,7 @@ app.post('/api/orders/:id/finish', async (req, res) => {
 });
 
 // Marquer comme livrée / récupérée
-app.post('/api/orders/:id/deliver', async (req, res) => {
+app.post('/api/orders/:id/deliver', authenticateJwt, requireRole(['gerant', 'employe']), async (req, res) => {
   try {
     const order = await db.deliverOrder(req.params.id);
     emitOrderReady(order);
@@ -861,7 +999,7 @@ app.post('/api/orders/:id/deliver', async (req, res) => {
 // ==========================================
 
 // Approuver un paiement de montant élevé
-app.post('/api/orders/:id/approve-high-value', async (req, res) => {
+app.post('/api/orders/:id/approve-high-value', authenticateJwt, requireRole(['gerant', 'employe']), async (req, res) => {
   try {
     const order = await db.approveHighValue(req.params.id);
     emitOrderValidated(order);
@@ -879,7 +1017,7 @@ app.post('/api/orders/:id/approve-high-value', async (req, res) => {
 });
 
 // Rejeter un paiement de montant élevé
-app.post('/api/orders/:id/reject-high-value', async (req, res) => {
+app.post('/api/orders/:id/reject-high-value', authenticateJwt, requireRole(['gerant', 'employe']), async (req, res) => {
   try {
     const order = await db.rejectHighValue(req.params.id);
     emitOrderCancelled(order);
@@ -894,11 +1032,11 @@ app.post('/api/orders/:id/reject-high-value', async (req, res) => {
 });
 
 // ==========================================
-// ROUTES JOURNAL D'AUDIT
+// ROUTES JOURNAL D'AUDIT (Gérant uniquement)
 // ==========================================
 
-// Consulter les logs d'audit (admin)
-app.get('/api/audit-logs', async (req, res) => {
+// Consulter les logs d'audit (gérant)
+app.get('/api/audit-logs', authenticateJwt, requireRole(['gerant']), async (req, res) => {
   try {
     const { eventType, result, orderId, limit, offset } = req.query;
     const logs = await db.getAuditLogs({
@@ -914,8 +1052,8 @@ app.get('/api/audit-logs', async (req, res) => {
   }
 });
 
-// Statistiques d'audit (dashboard admin)
-app.get('/api/audit-stats', async (req, res) => {
+// Statistiques d'audit (gérant)
+app.get('/api/audit-stats', authenticateJwt, requireRole(['gerant']), async (req, res) => {
   try {
     const stats = await db.getAuditStats();
     res.json({ success: true, stats });
@@ -1020,8 +1158,8 @@ app.get('/api/loyalty/settings', async (req, res) => {
   }
 });
 
-// Mettre à jour la configuration du programme (Gérant)
-app.put('/api/loyalty/settings', async (req, res) => {
+// Mettre à jour la configuration du programme (Gérant uniquement)
+app.put('/api/loyalty/settings', authenticateJwt, requireRole(['gerant']), async (req, res) => {
   try {
     const updated = await db.updateLoyaltySettings(req.body);
     res.json({ success: true, message: 'Paramètres de fidélité enregistrés', settings: updated });
@@ -1043,8 +1181,8 @@ app.get('/api/loyalty/member/:phone', async (req, res) => {
   }
 });
 
-// Obtenir tous les membres (Espace Gérant)
-app.get('/api/loyalty/members', async (req, res) => {
+// Obtenir tous les membres (Gérant & Employé — module Fidélité)
+app.get('/api/loyalty/members', authenticateJwt, requireRole(['gerant', 'employe']), async (req, res) => {
   try {
     const members = await db.getAllLoyaltyMembers();
     res.json(members);
@@ -1054,7 +1192,7 @@ app.get('/api/loyalty/members', async (req, res) => {
 });
 
 // Ajout manuel d'une commande (+1 cupcake) sur la carte d'un client (WhatsApp / Boutique)
-app.post('/api/admin/loyalty/add-order', authenticateJwt, async (req, res) => {
+app.post('/api/admin/loyalty/add-order', authenticateJwt, requireRole(['gerant', 'employe']), async (req, res) => {
   try {
     const { phone, amountFcfa, reason } = req.body || {};
     const member = await db.creditLoyaltyOrderStamp({ phone, amountFcfa, reason });
@@ -1064,11 +1202,15 @@ app.post('/api/admin/loyalty/add-order', authenticateJwt, async (req, res) => {
   }
 });
 
-// Utiliser des points pour une réduction (Panier)
-app.post('/api/loyalty/redeem', async (req, res) => {
+// Utiliser des points pour une réduction (Panier — client authentifié uniquement, anti-IDOR)
+app.post('/api/loyalty/redeem', authenticateCustomerJwt, async (req, res) => {
   try {
-    const { phone, pointsToRedeem, orderId } = req.body;
-    const result = await db.redeemPoints({ phone, pointsToRedeem: Number(pointsToRedeem), orderId });
+    const { pointsToRedeem, orderId } = req.body || {};
+    const result = await db.redeemPoints({
+      phone: req.customer.phone,
+      pointsToRedeem: Number(pointsToRedeem),
+      orderId
+    });
     res.json(result);
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -1076,7 +1218,7 @@ app.post('/api/loyalty/redeem', async (req, res) => {
 });
 
 // Ajustement manuel de points par le gérant
-app.post('/api/loyalty/adjust', async (req, res) => {
+app.post('/api/loyalty/adjust', authenticateJwt, requireRole(['gerant']), async (req, res) => {
   try {
     const { phone, name, pointsDelta, reason } = req.body;
     const member = await db.adjustMemberPoints({
@@ -1215,11 +1357,26 @@ app.post('/api/products', authenticateJwt, requireRole(['gerant']), async (req, 
   }
 });
 
-// Modifier un plat existant
+// Modifier un plat existant (Gérant uniquement)
 app.put('/api/products/:id', authenticateJwt, requireRole(['gerant']), async (req, res) => {
   try {
     const product = await db.updateProduct(req.params.id, req.body);
     res.json({ success: true, product, message: 'Plat mis à jour avec succès !' });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Masquer ou activer un plat uniquement (Gérant & Employé)
+app.patch('/api/products/:id/availability', authenticateJwt, requireRole(['gerant', 'employe']), async (req, res) => {
+  try {
+    const isAvailable = Boolean(req.body?.is_available);
+    const product = await db.updateProduct(req.params.id, { is_available: isAvailable });
+    res.json({
+      success: true,
+      product,
+      message: isAvailable ? 'Plat activé avec succès' : 'Plat masqué avec succès'
+    });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -1300,6 +1457,33 @@ app.get('/api/auth/me', authenticateJwt, (req, res) => {
   res.json({ success: true, user: req.user });
 });
 
+app.put('/api/auth/me', authenticateJwt, async (req, res) => {
+  try {
+    const { currentPassword, name, email, newPassword } = req.body || {};
+    const updatedUser = await db.updateAdminUserCredentials(req.user.id, {
+      currentPassword,
+      name,
+      email,
+      newPassword
+    });
+
+    const token = jwt.sign(
+      { id: updatedUser.id, email: updatedUser.email, name: updatedUser.name, role: updatedUser.role },
+      JWT_SECRET,
+      { expiresIn: '4h' }
+    );
+
+    res.json({
+      success: true,
+      token,
+      user: updatedUser,
+      message: 'Vos identifiants ont été mis à jour avec succès'
+    });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
 // ==========================================
 // GESTION DU PERSONNEL & ÉQUIPE (RÉSERVÉ GÉRANT)
 // ==========================================
@@ -1374,8 +1558,8 @@ app.post('/api/auth/pin', async (req, res) => {
   }
 });
 
-// Liste des employés
-app.get('/api/employees', async (req, res) => {
+// Liste des employés (Gérant uniquement)
+app.get('/api/employees', authenticateJwt, requireRole(['gerant']), async (req, res) => {
   try {
     const employees = await db.getAllEmployees();
     res.json(employees);
@@ -1384,8 +1568,8 @@ app.get('/api/employees', async (req, res) => {
   }
 });
 
-// Ajouter un employé (Réservé administrateur)
-app.post('/api/employees', async (req, res) => {
+// Ajouter un employé (Gérant uniquement)
+app.post('/api/employees', authenticateJwt, requireRole(['gerant']), async (req, res) => {
   try {
     const { name, pin, role } = req.body;
     const employee = await db.addEmployee({ name, pin, role });
@@ -1395,8 +1579,8 @@ app.post('/api/employees', async (req, res) => {
   }
 });
 
-// Supprimer un employé
-app.delete('/api/employees/:id', async (req, res) => {
+// Supprimer un employé (Gérant uniquement)
+app.delete('/api/employees/:id', authenticateJwt, requireRole(['gerant']), async (req, res) => {
   try {
     const result = await db.deleteEmployee(req.params.id);
     res.json(result);
@@ -1405,74 +1589,8 @@ app.delete('/api/employees/:id', async (req, res) => {
   }
 });
 
-// ==========================================
-// ROUTES RÉCOMPENSES & COUPONS DE FIDÉLITÉ (fidelity.md)
-// ==========================================
-
-// Liste des récompenses disponibles
-app.get('/api/loyalty/rewards', async (req, res) => {
-  try {
-    const rewards = await db.getLoyaltyRewards();
-    res.json(rewards);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// Créer une nouvelle récompense (Gérant)
-app.post('/api/loyalty/rewards', async (req, res) => {
-  try {
-    const reward = await db.createLoyaltyReward(req.body);
-    res.status(201).json({ success: true, reward });
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-  }
-});
-
-// Supprimer / désactiver une récompense
-app.delete('/api/loyalty/rewards/:id', async (req, res) => {
-  try {
-    const result = await db.deleteLoyaltyReward(req.params.id);
-    res.json(result);
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-  }
-});
-
-// Échanger des points contre un coupon de récompense
-app.post('/api/loyalty/coupons/claim', async (req, res) => {
-  try {
-    const { phone, rewardId } = req.body;
-    const result = await db.claimRewardCoupon({ phone, rewardId });
-    res.json(result);
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-  }
-});
-
-// Liste des coupons d'un membre
-app.get('/api/loyalty/coupons/member/:phone', async (req, res) => {
-  try {
-    const coupons = await db.getMemberCoupons(req.params.phone);
-    res.json(coupons);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// Validation d'un coupon par le personnel en caisse (fidelity.md §2 et §3)
-app.post('/api/loyalty/coupons/validate', async (req, res) => {
-  try {
-    const { code, staffName } = req.body;
-    const result = await db.validateCouponCode({ code, staffName });
-    res.json(result);
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-  }
-});
-
-// Enregistrer manuellement une visite client en caisse (fidelity.md §3)
-app.post('/api/loyalty/record-visit', async (req, res) => {
+// Enregistrer manuellement une visite client en caisse (Gérant & Employé)
+app.post('/api/loyalty/record-visit', authenticateJwt, requireRole(['gerant', 'employe']), async (req, res) => {
   try {
     const { phone, name, staffName } = req.body;
     const member = await db.recordClientVisit({ phone, name, staffName });

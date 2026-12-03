@@ -1,4 +1,5 @@
 import { io, Socket } from 'socket.io-client';
+import { getAuthToken } from './api';
 
 let socket: Socket | null = null;
 
@@ -33,5 +34,8 @@ export function leaveOrder(orderId: string) {
 
 export function joinAdmin() {
   const s = getSocket();
-  s.emit('join:admin');
+  const token = getAuthToken();
+  if (token) {
+    s.emit('join:admin', token);
+  }
 }

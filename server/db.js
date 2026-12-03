@@ -223,27 +223,37 @@ export async function initDb() {
     )
   `);
 
-  // Initialisation du Gérant et d'un Employé par défaut
-  const defaultGerant = await get("SELECT id FROM admin_users WHERE LOWER(email) = 'gerant@lesdouceursdeleci.com'");
-  if (!defaultGerant) {
-    const salt = bcrypt.genSaltSync(10);
-    const gerantHash = bcrypt.hashSync('Admin@Leci2026!', salt);
-    const staffHash = bcrypt.hashSync('Staff@Leci2026!', salt);
-    const now = new Date().toISOString();
+  // Initialisation du Gérant et d'un Employé par défaut (en dev local ou via DEFAULT_ADMIN_PASSWORD)
+  const existingAdminCount = await get('SELECT COUNT(*) as count FROM admin_users');
+  if (existingAdminCount && existingAdminCount.count === 0) {
+    const isProd = process.env.NODE_ENV === 'production';
+    const initialGerantPassword = (process.env.DEFAULT_ADMIN_PASSWORD || '').trim();
+    const initialStaffPassword = (process.env.DEFAULT_STAFF_PASSWORD || '').trim();
 
-    await run(`
-      INSERT INTO admin_users (name, email, password_hash, role, status, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (email) DO NOTHING
-    `, ['Gérant Principal', 'gerant@lesdouceursdeleci.com', gerantHash, 'gerant', 'active', now, now]);
+    if (isProd && !initialGerantPassword) {
+      console.warn('⚠️ [RBAC] Aucun compte admin initial : définissez DEFAULT_ADMIN_PASSWORD dans Railway pour créer le premier gérant.');
+    } else {
+      const salt = bcrypt.genSaltSync(10);
+      const gerantHash = bcrypt.hashSync(initialGerantPassword || 'Admin@Leci2026!', salt);
+      const now = new Date().toISOString();
 
-    await run(`
-      INSERT INTO admin_users (name, email, password_hash, role, status, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (email) DO NOTHING
-    `, ['Équipe Cuisine (KDS)', 'cuisine@lesdouceursdeleci.com', staffHash, 'employe', 'active', now, now]);
+      await run(`
+        INSERT INTO admin_users (name, email, password_hash, role, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (email) DO NOTHING
+      `, ['Gérant Principal', 'gerant@lesdouceursdeleci.com', gerantHash, 'gerant', 'active', now, now]);
 
-    console.log('👑 [RBAC] Comptes Gérant & Employé créés par défaut.');
+      if (!isProd || initialStaffPassword) {
+        const staffHash = bcrypt.hashSync(initialStaffPassword || 'Staff@Leci2026!', salt);
+        await run(`
+          INSERT INTO admin_users (name, email, password_hash, role, status, created_at, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT (email) DO NOTHING
+        `, ['Équipe Cuisine (KDS)', 'cuisine@lesdouceursdeleci.com', staffHash, 'employe', 'active', now, now]);
+      }
+
+      console.log('👑 [RBAC] Compte(s) Admin initialisés.');
+    }
   }
 
   // ==========================================
@@ -2441,6 +2451,7 @@ export default {
   updateAdminUserStatus,
   deleteAdminUser,
   updateAdminUserLastLogin,
+  updateAdminUserCredentials,
   initDb,
   createOrder,
   updatePendingOrder,
@@ -2609,6 +2620,46 @@ export async function deleteAdminUser(id) {
 export async function updateAdminUserLastLogin(id) {
   const now = new Date().toISOString();
   await run('UPDATE admin_users SET last_login_at = ? WHERE id = ?', [now, id]);
+}
+
+export async function updateAdminUserCredentials(id, { currentPassword, name, email, newPassword }) {
+  const user = await get('SELECT * FROM admin_users WHERE id = ?', [id]);
+  if (!user) throw new Error('Compte administrateur introuvable');
+
+  if (!currentPassword || !bcrypt.compareSync(String(currentPassword), user.password_hash)) {
+    throw new Error('Mot de passe actuel incorrect');
+  }
+
+  const nextName = name && String(name).trim() ? String(name).trim() : user.name;
+  const nextEmail = email && String(email).trim() ? String(email).trim().toLowerCase() : user.email;
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+    throw new Error('Adresse email invalide');
+  }
+
+  if (nextEmail !== user.email.toLowerCase()) {
+    const taken = await get('SELECT id FROM admin_users WHERE LOWER(email) = ? AND id != ?', [nextEmail, id]);
+    if (taken) {
+      throw new Error('Cette adresse email est déjà utilisée par un autre compte');
+    }
+  }
+
+  let nextHash = user.password_hash;
+  if (newPassword !== undefined && String(newPassword).trim() !== '') {
+    const cleanPwd = String(newPassword).trim();
+    if (cleanPwd.length < 8) {
+      throw new Error('Le nouveau mot de passe doit comporter au moins 8 caractères');
+    }
+    nextHash = bcrypt.hashSync(cleanPwd, bcrypt.genSaltSync(10));
+  }
+
+  const now = new Date().toISOString();
+  await run(
+    'UPDATE admin_users SET name = ?, email = ?, password_hash = ?, updated_at = ? WHERE id = ?',
+    [nextName, nextEmail, nextHash, now, id]
+  );
+
+  return getAdminUserById(id);
 }
 
 // ==========================================

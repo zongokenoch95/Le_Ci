@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import { motion, MotionConfig } from 'motion/react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -313,7 +313,7 @@ export function Home() {
               <h2 className="font-fredoka text-3xl sm:text-5xl font-extrabold text-[#2B1204] tracking-tight">
                 Nos Douceurs
               </h2>
-              <p className="font-barcelony text-2xl sm:text-3xl text-[#000000] max-w-2xl mx-auto mt-3 leading-relaxed">
+              <p className="font-antigritas font-light text-xl sm:text-2xl text-[#000000] max-w-2xl mx-auto mt-3 leading-relaxed tracking-wide">
                 Explorez  toutes  nos  créations  confectionnées  avec  des  ingrédients  frais,  locaux  et
                 gourmands  qui  respectent  votre  santé.
               </p>
@@ -361,7 +361,7 @@ export function Home() {
                             aria-hidden="true"
                             className={`${hoverShadowLayer} bg-white/15`}
                           />
-                          <h3 className="relative font-fredoka text-xs sm:text-sm font-bold uppercase tracking-[0.1em] text-[#F8BE40] group-hover:text-[#e5ac2e] transition-colors duration-300">
+                          <h3 className="relative font-fredoka text-xs sm:text-sm font-bold uppercase tracking-[0.1em] text-black group-hover:text-black/80 transition-colors duration-300">
                             {cat.title}
                           </h3>
                         </div>
@@ -418,7 +418,7 @@ export function Home() {
               <h2 className="font-fredoka text-3xl sm:text-5xl font-extrabold text-[#FDF8F2] tracking-tight">
                 Signature de la maison
               </h2>
-              <p className="font-barcelony text-2xl sm:text-3xl text-[#F8BE40] max-w-2xl mx-auto mt-3 leading-relaxed">
+              <p className="font-antigritas font-light text-xl sm:text-2xl text-[#F8BE40] max-w-2xl mx-auto mt-3 leading-relaxed tracking-wide">
                 L’excellence artisanale de nos créations emblématiques, pensées pour éveiller vos sens.
               </p>
             </motion.div>
@@ -533,7 +533,7 @@ export function Home() {
               <h2 className="font-fredoka text-3xl sm:text-5xl font-extrabold text-[#2B1204] tracking-tight">
                 Promotions et Événements
               </h2>
-              <p className="font-barcelony text-2xl sm:text-3xl text-[#000000] max-w-2xl mx-auto mt-3 leading-relaxed">
+              <p className="font-antigritas font-light text-xl sm:text-2xl text-[#000000] max-w-2xl mx-auto mt-3 leading-relaxed tracking-wide">
                 Soyez au courant de nos dernières offres gourmandes.
               </p>
             </motion.div>

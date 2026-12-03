@@ -85,6 +85,23 @@
   }
 }
 
+@font-face {
+  font-family: 'Antigritas';
+  src: url('/fonts/Antigritas.ttf') format('truetype');
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+
+.font-antigritas {
+  font-family: 'Antigritas', 'Barcelony', 'Cormorant Garamond', cursive !important;
+  font-weight: 300 !important;
+  font-synthesis-weight: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-text-stroke: 0px transparent;
+}
+
 .font-barcelony, .font-signature {
   font-family: 'Barcelony', 'Monotype Corsiva', 'Cormorant Garamond', cursive !important;
 }

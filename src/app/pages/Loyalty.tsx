@@ -27,9 +27,6 @@ import {
 import { 
   getLoyaltySettings, 
   getLoyaltyMember, 
-  getLoyaltyRewards, 
-  claimRewardCoupon, 
-  getMemberCoupons, 
   registerLoyaltyMember,
   loginLoyaltyMember,
   getCustomerMe,
@@ -38,8 +35,6 @@ import {
   logoutCustomer,
   LoyaltySettings, 
   LoyaltyMember, 
-  LoyaltyReward, 
-  LoyaltyCoupon,
   CustomerOrderSummary
 } from '../services/api';
 import { validateBurkinaPhone } from '../utils/phoneValidation';
@@ -71,8 +66,6 @@ function CupcakeIcon({ className = 'w-5 h-5' }: { className?: string }) {
 export function Loyalty() {
   const [settings, setSettings] = useState<LoyaltySettings | null>(null);
   const [member, setMember] = useState<LoyaltyMember | null>(null);
-  const [rewards, setRewards] = useState<LoyaltyReward[]>([]);
-  const [myCoupons, setMyCoupons] = useState<LoyaltyCoupon[]>([]);
 
   // Authentification / Connexion Portail 2
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -98,10 +91,6 @@ export function Loyalty() {
   const [profileMsg, setProfileMsg] = useState('');
   const [profileError, setProfileError] = useState('');
 
-  // Récompenses
-  const [claimingRewardId, setClaimingRewardId] = useState<number | null>(null);
-  const [claimSuccessMsg, setClaimSuccessMsg] = useState('');
-
   const { addToCart, clearCart } = useCart();
   const navigate = useNavigate();
   const location = useLocation();
@@ -112,14 +101,12 @@ export function Loyalty() {
     setMember(m);
     setProfileName(m.name || '');
     setProfileAddress(m.default_address || '');
-    fetchCoupons(m.phone);
     getCustomerOrders().then(setMyOrders).catch(() => []);
   };
 
   // Chargement des paramètres et vérification session JWT client existante
   useEffect(() => {
     getLoyaltySettings().then(setSettings).catch(() => null);
-    getLoyaltyRewards().then(setRewards).catch(() => []);
 
     if (initialNavMember) {
       loadAuthenticatedMember(initialNavMember);
@@ -144,10 +131,6 @@ export function Loyalty() {
       .catch(() => null)
       .finally(() => setCheckingSession(false));
   }, []);
-
-  const fetchCoupons = (phone: string) => {
-    getMemberCoupons(phone).then(setMyCoupons).catch(() => []);
-  };
 
   // Connexion ou Inscription (Compte Client = Fidélité)
   const handleAuthSubmit = async (e: React.FormEvent) => {
@@ -217,7 +200,6 @@ export function Loyalty() {
 
   const handleLogout = () => {
     setMember(null);
-    setMyCoupons([]);
     setMyOrders([]);
     setActiveTab('loyalty');
     logoutCustomer();
@@ -251,31 +233,6 @@ export function Loyalty() {
       setProfileError(err.message || 'Erreur lors de la mise à jour.');
     } finally {
       setProfileSaving(false);
-    }
-  };
-
-  // Échange de points contre un coupon de récompense (fidelity.md §2)
-  const handleClaimReward = async (reward: LoyaltyReward) => {
-    if (!member) return;
-    if (member.points < reward.points_cost) {
-      alert(`Points insuffisants (${member.points} pts disponibles pour ${reward.points_cost} pts requis)`);
-      return;
-    }
-    if (confirm(`Échanger ${reward.points_cost} points contre "${reward.title}" ?`)) {
-      setClaimingRewardId(reward.id);
-      setClaimSuccessMsg('');
-      try {
-        const res = await claimRewardCoupon({ phone: member.phone, rewardId: reward.id });
-        setClaimSuccessMsg(`🎉 Bravo ! Votre coupon ${res.code} pour "${res.rewardTitle}" est disponible !`);
-        // Mettre à jour le membre et ses coupons
-        const updated = await getLoyaltyMember(member.phone);
-        setMember(updated);
-        fetchCoupons(member.phone);
-      } catch (err: any) {
-        alert(err.message || 'Erreur lors de l\'échange');
-      } finally {
-        setClaimingRewardId(null);
-      }
     }
   };
 
@@ -1098,33 +1055,6 @@ export function Loyalty() {
                   </div>
                 );
               })()}
-            {/* MES COUPONS PRÊTS À L'EMPLOI (fidelity.md §2) */}
-            {myCoupons.filter(c => c.status === 'ACTIVE').length > 0 && (
-              <div className="bg-white p-7 rounded-3xl shadow-sm border border-gray-100">
-                <h3 className="text-lg font-extrabold text-gray-900 mb-4 flex items-center gap-2">
-                  <Ticket size={22} className="text-[#D4AF37]" />
-                  <span>Mes Coupons de Récompense Actifs</span>
-                </h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-                  {myCoupons.filter(c => c.status === 'ACTIVE').map(c => (
-                    <div key={c.id} className="p-5 rounded-2xl bg-gradient-to-br from-[#111827] to-[#1F2937] text-white border border-[#D4AF37]/40 shadow-md flex flex-col justify-between">
-                      <div>
-                        <span className="text-[10px] font-bold uppercase text-[#D4AF37]">Coupon Lê-Ci</span>
-                        <h4 className="text-sm font-bold text-white mt-1">{c.reward_title}</h4>
-                        <div className="mt-3 p-3 bg-white/10 rounded-xl text-center border border-white/15">
-                          <span className="text-[10px] text-gray-300 block mb-0.5">Code à présenter en caisse :</span>
-                          <span className="text-xl font-mono font-black text-[#D4AF37] tracking-widest">{c.code}</span>
-                        </div>
-                      </div>
-                      <p className="text-[10px] text-emerald-400 font-semibold mt-3 text-center">
-                        ✓ Prêt à être validé par le personnel
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
             </>
               );
             })()}
