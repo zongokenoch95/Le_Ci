@@ -114,11 +114,7 @@ export function Payment() {
   useEffect(() => {
     const primaryPhone = order?.loyaltyPhone || order?.customerPhone || order?.payerPhone || '';
     if (order && (order.statut === 'EN_PREPARATION' || order.statut === 'PAYEE' || order.statut === 'PRETE')) {
-      const cleanCustomerName =
-        order.customerName && !order.customerName.startsWith('Client (')
-          ? order.customerName
-          : '';
-      setEnrollName(cleanCustomerName || order.payerName || '');
+      setEnrollName('');
       setEnrollPhone(primaryPhone);
       setEditingEnrollPhone(!primaryPhone);
 

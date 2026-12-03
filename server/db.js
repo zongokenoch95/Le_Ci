@@ -907,7 +907,7 @@ export async function createOrder(data = {}) {
   }
 
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + 20 * 60 * 1000); // TTL 20 minutes
+  const expiresAt = new Date(now.getTime() + 30 * 60 * 1000); // TTL 30 minutes (aligné sur le rattrapage SMS)
   const { itemsJson, finalAmount, serverDeliveryFee, cleanLoyaltyPhone } = computeOrderPricing(data);
   const { payToken, payTokenHash } = generatePayToken();
 
@@ -956,7 +956,7 @@ export async function updatePendingOrder(id, data = {}) {
   }
 
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + 20 * 60 * 1000);
+  const expiresAt = new Date(now.getTime() + 30 * 60 * 1000);
   const { itemsJson, finalAmount, serverDeliveryFee, cleanLoyaltyPhone } = computeOrderPricing(data);
 
   const existingMobileMatch = String(row.notes || '').match(/\s*\[Paiement Mobile:[^\]]+\]/);
@@ -1711,7 +1711,7 @@ export async function creditOrderPoints(order) {
 
   await run(`
     UPDATE loyalty_members SET
-      name = COALESCE(?, name),
+      name = COALESCE(NULLIF(TRIM(name), ''), ?),
       points = ?,
       tier = ?,
       total_spent = ?,
@@ -2941,7 +2941,7 @@ export async function ensureOrderPayToken(orderId) {
   }
 
   const { payToken, payTokenHash } = generatePayToken();
-  const expiresAt = row.expires_at || new Date(Date.now() + 20 * 60 * 1000).toISOString();
+  const expiresAt = row.expires_at || new Date(Date.now() + 30 * 60 * 1000).toISOString();
 
   await run(
     `UPDATE orders SET pay_token_hash = ?, pay_token_expires_at = ? WHERE id = ?`,

@@ -136,6 +136,22 @@
   border-color: #2B1204 !important;
 }
 
+/* Règle globale : tout bouton jaune (client et dashboard) affiche son texte en noir */
+button.bg-\[\#F8BE40\],
+a.bg-\[\#F8BE40\],
+button.bg-\[\#D4AF37\],
+a.bg-\[\#D4AF37\],
+button.bg-amber-400,
+a.bg-amber-400,
+button.bg-amber-500,
+a.bg-amber-500,
+button.bg-yellow-400,
+a.bg-yellow-400,
+button.bg-yellow-500,
+a.bg-yellow-500 {
+  color: #000000 !important;
+}
+
 @layer utilities {
   .text-balance {
     text-wrap: balance;

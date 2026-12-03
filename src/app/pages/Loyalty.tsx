@@ -322,7 +322,7 @@ export function Loyalty() {
           </h1>
           <p className="text-gray-600 max-w-xl mx-auto text-sm">
             {member 
-              ? `Bienvenue dans votre espace personnel, ${member.name}. Retrouvez vos commandes et vos avantages fidélité.`
+              ? `Retrouvez vos commandes et vos avantages fidélité.`
               : 'Connectez-vous avec votre numéro WhatsApp (et votre mot de passe si vous en avez créé un) pour accéder à vos commandes et vos avantages fidélité.'}
           </p>
         </motion.div>
@@ -351,7 +351,7 @@ export function Loyalty() {
                 type="button"
                 onClick={() => { setAuthMode('register'); setAuthError(''); }}
                 className={`flex-1 py-2.5 rounded-xl text-xs font-bold transition ${
-                  authMode === 'register' ? 'bg-[#D4AF37] text-white shadow-sm' : 'text-gray-500 hover:text-gray-900'
+                  authMode === 'register' ? 'bg-[#D4AF37] text-black shadow-sm' : 'text-gray-500 hover:text-gray-900'
                 }`}
               >
                 S'inscrire
@@ -739,25 +739,12 @@ export function Loyalty() {
                 )}
                 <form onSubmit={handleSaveProfile} className="space-y-4">
                   <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1">Nom complet</label>
+                    <label className="block text-xs font-bold text-gray-700 mb-1">Nom complet (nom d'utilisateur)</label>
                     <input
                       type="text"
                       required
                       value={profileName}
                       onChange={(e) => setProfileName(e.target.value)}
-                      className="w-full px-3.5 py-2.5 text-xs border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#F8BE40]"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-gray-700 mb-1 flex items-center gap-1.5">
-                      <MapPin size={14} className="text-gray-400" />
-                      <span>Adresse / Lieu de livraison habituel (pré-rempli dans le panier)</span>
-                    </label>
-                    <input
-                      type="text"
-                      placeholder="Ex: Ouaga 2000, près de la pharmacie..."
-                      value={profileAddress}
-                      onChange={(e) => setProfileAddress(e.target.value)}
                       className="w-full px-3.5 py-2.5 text-xs border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#F8BE40]"
                     />
                   </div>

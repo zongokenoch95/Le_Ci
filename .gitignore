@@ -41,3 +41,6 @@ tunnel_runner.mjs
 # Maquettes et captures locales non utilisées en production (médias sur Cloudinary)
 img/
 Screenshot_*.jpg
+
+# Fichiers MacroDroid locaux contenant de vrais secrets webhook (ne jamais commiter)
+Le_Ci_*.macro
