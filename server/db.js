@@ -2198,9 +2198,9 @@ export async function deleteProductSubcategory(id) {
 }
 
 export async function createProduct({ name, category, subcategory = '', price, description, image, images, images_json, is_available = 1, portions_json, stock_quantity = 10, min_pieces = 0, composition_json = '[]' }) {
-  if (!name || !price) throw new Error('Le nom et le prix du plat sont obligatoires');
+  if (!name || price === undefined || price === null || Number(price) <= 0) throw new Error('Le nom et un prix positif du plat sont obligatoires');
   const now = new Date().toISOString();
-  const numPrice = Math.max(500, Number(price)); // Minimum 500 FCFA
+  const numPrice = Math.max(1, Math.round(Number(price)));
   const numStock = Math.max(0, parseInt(stock_quantity, 10) || 10);
   const numMinPieces = Math.max(0, parseInt(min_pieces, 10) || 0);
   const portionsStr = typeof portions_json === 'string' ? portions_json : JSON.stringify(portions_json || []);
@@ -2247,7 +2247,7 @@ export async function updateProduct(id, { name, category, subcategory, price, de
   if (!prod) throw new Error('Plat introuvable');
 
   const now = new Date().toISOString();
-  const numPrice = price !== undefined ? Math.max(500, Number(price)) : prod.price;
+  const numPrice = price !== undefined ? Math.max(1, Math.round(Number(price))) : prod.price;
   const numStock = stock_quantity !== undefined ? Math.max(0, parseInt(stock_quantity, 10) || 10) : (prod.stock_quantity ?? 10);
   const numMinPieces = min_pieces !== undefined ? Math.max(0, parseInt(min_pieces, 10) || 0) : (prod.min_pieces ?? 0);
   const portionsStr = portions_json !== undefined ? (typeof portions_json === 'string' ? portions_json : JSON.stringify(portions_json)) : (prod.portions_json || '[]');

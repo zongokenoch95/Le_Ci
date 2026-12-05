@@ -3632,7 +3632,7 @@ export function AdminDashboard() {
                 </label>
                 <input
                   type="number"
-                  min="500"
+                  min="1"
                   required
                   value={productFormData.price}
                   onChange={(e) => setProductFormData({ ...productFormData, price: Number(e.target.value) })}
@@ -3776,8 +3776,8 @@ export function AdminDashboard() {
                         <div className="flex items-center gap-1.5 w-1/2">
                           <input
                             type="number"
-                            step="500"
-                            min="500"
+                            step="1"
+                            min="1"
                             value={pRow.price}
                             onChange={(e) => handleUpdatePortion(idx, 'price', Number(e.target.value))}
                             className="w-full px-3 py-1.5 bg-[#0F172A] border border-gray-700 rounded-lg text-white text-xs"
