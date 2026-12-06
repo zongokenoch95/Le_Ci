@@ -307,17 +307,24 @@ app.use('/api/auth/pin', adminAuthLimiter);
 app.use('/api/loyalty/login', customerAuthLimiter);
 app.use('/api', apiLimiter);
 
-// Middleware de tolérance JSON mobile (SMS / MacroDroid)
+// Middleware de tolérance JSON mobile (SMS / MacroDroid avec retours à la ligne ou apostrophes)
 app.use((err, req, res, next) => {
   if (err instanceof SyntaxError && (err.status === 400 || 'body' in err)) {
     console.warn('⚠️ [Webhook] JSON mobile mal formé. Réparation automatique...');
-    const raw = req.rawBody || err.body || '';
+    const raw = String(req.rawBody || err.body || '');
     try {
-      const fixed = String(raw).replace(/[\r\n]+/g, ' ').replace(/'/g, '"');
+      // Échapper uniquement les retours à la ligne bruts (sans casser les apostrophes ')
+      const fixed = raw.replace(/\r\n/g, '\\n').replace(/[\r\n]/g, '\\n');
       req.body = JSON.parse(fixed);
       return next();
     } catch (e) {
-      req.body = { message: String(raw) };
+      // Fallback extraction manuelle si un guillemet dans le SMS a cassé le JSON
+      const msgMatch = raw.match(/"message"\s*:\s*"([\s\S]*?)"\s*(?:,\s*"sender"|\})/i);
+      const senderMatch = raw.match(/"sender"\s*:\s*"([^"]*)"/i);
+      req.body = {
+        message: msgMatch ? msgMatch[1] : raw,
+        sender: senderMatch ? senderMatch[1] : undefined
+      };
       return next();
     }
   }
@@ -452,15 +459,15 @@ export function parsePaymentNotification(rawText) {
   let senderPhone = null;
   let senderName = null;
 
-  // Format Wave : "De TRAORE MYA\n(+2250777073256)" ou "De NOM (+22677121289)"
-  const waveSenderMatch = text.match(/\bDe\s+([^\n(]+?)\s*\(\s*\+?(\d{8,15})\s*\)/i);
+  // Format Wave : "De TRAORE MYA\n(+2250777073256)" ou "De NOM (+226 77 12 12 89)"
+  const waveSenderMatch = text.match(/\bDe\s+([^\n(]*?)\s*\(\s*\+?([\d\s.-]{8,22})\s*\)/i);
   // Format Orange Money : "du 46545478,KISWENDSIDA ENOCH."
   const omSenderMatch = text.match(/(?:du|de)\s+(?:\+?226|00226)?([0-9]{8})\s*,\s*([^.\n]+?)\./i);
   // Format Moov Money : "de credit du 22673921094 via MOOV Money."
   const moovSenderMatch = text.match(/(?:du|de)\s+(?:\+?226|00226)?([0-9]{8})\b/i);
 
   if (waveSenderMatch) {
-    senderName = waveSenderMatch[1].trim();
+    senderName = waveSenderMatch[1].trim() || null;
     const digits = waveSenderMatch[2].replace(/\D/g, '');
     if (digits.startsWith('226') && digits.length === 11) {
       senderPhone = digits.slice(3);
@@ -492,7 +499,7 @@ export function parsePaymentNotification(rawText) {
   let transactionRef = null;
   const omRefMatch = text.match(/(?:Trans(?:\.|\s+)?ID|R[eé]f(?:\.|\s+)?Trans(?:action)?|ID(?:\.|\s+)?Trans(?:action)?|TxId|Transaction\s*(?:N[°o]|ID|Ref)?)\s*:?\s*([A-Za-z0-9_.-]+)/i);
   const moovRefMatch = text.match(/(?:^|[\s,])R[eé]f\s*:\s*([A-Za-z0-9_-]{6,32})\b/i);
-  const waveRefMatch = text.match(/Avec\s+Orabank\s+([A-Za-z0-9_-]{8,32})\b/i);
+  const waveRefMatch = text.match(/Avec\s+[A-Za-zÀ-ÿ]+\s+([A-Za-z0-9_-]{8,32})\b/i);
 
   if (omRefMatch && omRefMatch[1]) {
     transactionRef = omRefMatch[1].trim().replace(/[.,;:]+$/, '');
