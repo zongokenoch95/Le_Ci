@@ -14,8 +14,8 @@ import {
 import { loginAdmin, getAuthToken, getStoredAdminUser } from '../services/api';
 import { STATIC_MEDIA } from '../constants/media';
 
-const CHEF_PORTRAIT_URL =
-  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_900/v1796641481/279297194_3277310522532229_5216742041444930729_n.webp';
+const PORTAL_PASTRY_IMAGE =
+  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_900/v1795894797/tarte-cover.webp';
 
 const EASE_SNAPPY = [0.16, 1, 0.3, 1] as const;
 
@@ -100,14 +100,14 @@ export function AdminLogin() {
               className="pointer-events-none absolute bottom-0 inset-x-0 h-44 bg-gradient-to-t from-[#160B06]/90 via-[#160B06]/35 to-transparent z-10"
             />
 
-            {/* Texte d'accroche haut */}
-            <div className="relative z-20">
+            {/* Texte d'accroche haut centré */}
+            <div className="relative z-20 flex flex-col items-center text-center">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[11px] font-medium tracking-wider uppercase text-[#F8D78B] mb-5">
                 <Sparkles size={13} />
                 <span>Espace Maison Lê-Ci</span>
               </div>
 
-              <h1 className="font-antigritas font-light text-3xl sm:text-4xl lg:text-[42px] leading-[1.12] tracking-normal text-white">
+              <h1 className="font-antigritas font-light text-3xl sm:text-4xl lg:text-[42px] leading-[1.12] tracking-normal text-white max-w-md mx-auto">
                 Simplifiez la gestion de{' '}
                 <span className="relative inline-block text-[#F8BE40]">
                   votre atelier.
@@ -128,23 +128,23 @@ export function AdminLogin() {
                 </span>
               </h1>
 
-              <p className="mt-4 text-sm sm:text-[15px] leading-relaxed text-[#F5E8D7]/80 max-w-sm">
+              <p className="mt-4 text-sm sm:text-[15px] leading-relaxed text-[#F5E8D7]/80 max-w-sm mx-auto">
                 Suivez vos commandes en temps réel, vos paiements Mobile Money validés et votre carte artisanale depuis un tableau de bord intuitif.
               </p>
             </div>
 
-            {/* Visuel Chef Pâtissier intégré en bas du panneau */}
+            {/* Visuel création artisanale intégré en bas du panneau */}
             <div className="relative z-20 mt-6 lg:mt-8 -mb-6 sm:-mb-8 lg:-mb-10 mx-auto w-full max-w-[330px] sm:max-w-[360px]">
               <div className="relative overflow-hidden rounded-t-[26px] border-t border-x border-[#F8BE40]/25 shadow-[0_-12px_36px_rgba(0,0,0,0.35)] bg-[#23140C]">
                 <img
-                  src={CHEF_PORTRAIT_URL}
-                  alt="Chef pâtissier Les Douceurs de Lê-Ci"
-                  className="w-full h-[210px] sm:h-[240px] lg:h-[270px] object-cover object-top block"
+                  src={PORTAL_PASTRY_IMAGE}
+                  alt="Création pâtissière artisanale Les Douceurs de Lê-Ci"
+                  className="w-full h-[210px] sm:h-[240px] lg:h-[270px] object-cover object-center block"
                   loading="eager"
                 />
                 <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-[#1A0E08] via-[#1A0E08]/50 to-transparent" />
                 <div className="absolute bottom-3.5 left-4 right-4 flex items-center justify-between text-xs text-[#F7EBDC]">
-                  <span className="font-medium tracking-wide">Chef Pâtissier • Ouagadougou</span>
+                  <span className="font-medium tracking-wide">Atelier Artisanal • Ouagadougou</span>
                   <span className="inline-flex items-center gap-1.5 text-[11px] text-[#F8BE40] font-semibold">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                     En ligne
