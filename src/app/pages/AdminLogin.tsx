@@ -75,71 +75,26 @@ export function AdminLogin() {
           initial={{ opacity: 0, scale: 0.97, y: 12 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ duration: 0.32, ease: EASE_SNAPPY }}
-          className="relative z-10 w-full max-w-[1000px] bg-white rounded-[32px] p-3 sm:p-4 lg:p-5 shadow-[0_28px_80px_-24px_rgba(40,25,17,0.18)] border border-[#281911]/[0.06] grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-stretch"
+          className="relative z-10 w-full max-w-[460px] bg-white rounded-[32px] p-6 sm:p-10 shadow-[0_28px_80px_-24px_rgba(40,25,17,0.18)] border border-[#281911]/[0.06]"
         >
-          {/* Panneau gauche éditorial épuré */}
-          <motion.section
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.34, delay: 0.05, ease: EASE_SNAPPY }}
-            className="lg:col-span-6 relative overflow-hidden rounded-[24px] bg-gradient-to-br from-[#3D2315] via-[#2B180E] to-[#1D1009] text-white flex flex-col items-center justify-center p-8 sm:p-10 lg:p-12 min-h-[220px] lg:min-h-[540px]"
-          >
-            {/* Lueur dorée discrète */}
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -top-16 -right-16 w-72 h-72 rounded-full bg-[#F8BE40]/20 blur-3xl"
-            />
-            <div
-              aria-hidden="true"
-              className="pointer-events-none absolute -bottom-20 -left-16 w-64 h-64 rounded-full bg-[#F8BE40]/10 blur-3xl"
-            />
-
-            <div className="relative z-20 flex flex-col items-center text-center">
-              <h1 className="font-antigritas font-light text-4xl sm:text-[44px] lg:text-[48px] leading-[1.15] tracking-normal text-white max-w-md mx-auto">
-                Simplifiez la gestion de{' '}
-                <span className="relative inline-block text-[#F8BE40]">
-                  votre atelier.
-                  <svg
-                    aria-hidden="true"
-                    viewBox="0 0 220 14"
-                    fill="none"
-                    className="w-full h-3 mt-0.5 text-[#F8BE40]"
-                    preserveAspectRatio="none"
-                  >
-                    <path
-                      d="M3 10.5C58 3.2 152 1.8 217 9.5"
-                      stroke="currentColor"
-                      strokeWidth="3"
-                      strokeLinecap="round"
-                    />
-                  </svg>
-                </span>
-              </h1>
-            </div>
-          </motion.section>
-
-          {/* Panneau droit — Formulaire épuré */}
-          <section className="lg:col-span-6 flex flex-col justify-center px-4 py-6 sm:px-8 sm:py-10 lg:px-10">
+          {/* Formulaire centré */}
+          <section className="flex flex-col justify-center">
             <div className="w-full max-w-md mx-auto">
               {/* Identité marque */}
               <div className="flex items-center justify-center gap-3 mb-7">
-                <div className="w-11 h-11 rounded-full bg-[#281911] p-1.5 flex items-center justify-center shadow-sm ring-2 ring-[#F8BE40]/40">
+                <div className="w-24 h-24 rounded-full bg-[#281911] p-1.5 flex items-center justify-center shadow-sm ring-2 ring-[#F8BE40]/40">
                   <img
                     src={STATIC_MEDIA.logo}
                     alt="Logo Les Douceurs de Lê-Ci"
-                    className="w-full h-full object-contain rounded-full"
+                    className="w-15 h-15 object-contain rounded-full"
                   />
                 </div>
-                <span className="font-antigritas font-light text-xl text-[#281911] tracking-wide">
-                  Les Douceurs de Lê-Ci
-                </span>
+
               </div>
 
               {/* Titre accueil */}
               <div className="text-center mb-7">
-                <h2 className="font-antigritas font-light text-3xl sm:text-[34px] text-[#281911] leading-tight">
-                  Bon retour
-                </h2>
+
                 <p className="mt-1.5 text-sm text-[#7A6356]">
                   Connectez-vous à votre espace de gestion
                 </p>
