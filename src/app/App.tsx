@@ -1,4 +1,4 @@
-import { Suspense, lazy } from 'react';
+import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { Header } from './components/Header';
@@ -11,18 +11,89 @@ import { Home } from './pages/Home';
 import { BackButton } from '../components/BackButton.jsx';
 import '../styles/index.css';
 
+// Recharge automatiquement 1 fois si un chunk JS a changé après un déploiement Railway
+function lazyWithRetry<T extends React.ComponentType<any>>(
+  factory: () => Promise<{ default: T }>
+) {
+  return lazy(async () => {
+    try {
+      return await factory();
+    } catch (err) {
+      const key = 'le_ci_chunk_reload';
+      const alreadyReloaded = sessionStorage.getItem(key);
+      if (!alreadyReloaded) {
+        sessionStorage.setItem(key, '1');
+        window.location.reload();
+        return new Promise<{ default: T }>(() => {});
+      }
+      sessionStorage.removeItem(key);
+      throw err;
+    }
+  });
+}
+
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { hasError: boolean }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    console.error('Erreur affichage application:', error);
+    const msg = error instanceof Error ? error.message : String(error);
+    if (/Failed to fetch dynamically imported module|Importing a module script failed|Loading chunk/i.test(msg)) {
+      const key = 'le_ci_chunk_reload';
+      if (!sessionStorage.getItem(key)) {
+        sessionStorage.setItem(key, '1');
+        window.location.reload();
+      }
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen flex flex-col items-center justify-center bg-[#FDF8F2] text-[#2B1204] px-6 text-center gap-4">
+          <h1 className="text-xl font-extrabold">Une mise à jour du site est disponible</h1>
+          <p className="text-sm text-[#2B1204]/75 max-w-md">
+            Actualisez la page pour charger la dernière version de Les Douceurs de Lê-Ci.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              sessionStorage.removeItem('le_ci_chunk_reload');
+              window.location.reload();
+            }}
+            className="px-6 py-3 rounded-full bg-[#F8BE40] text-black font-extrabold text-sm shadow-md cursor-pointer"
+          >
+            Actualiser la page
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 // Code-splitting des routes secondaires pour garder l'accueil ultra-léger au chargement initial
-const Catalogue = lazy(() => import('./pages/Catalogue').then((m) => ({ default: m.Catalogue })));
-const CustomOrder = lazy(() => import('./pages/CustomOrder').then((m) => ({ default: m.CustomOrder })));
-const Promotions = lazy(() => import('./pages/Promotions').then((m) => ({ default: m.Promotions })));
-const AdminDashboard = lazy(() => import('./pages/AdminDashboard').then((m) => ({ default: m.AdminDashboard })));
-const AdminLogin = lazy(() => import('./pages/AdminLogin').then((m) => ({ default: m.AdminLogin })));
-const Payment = lazy(() => import('./pages/Payment').then((m) => ({ default: m.Payment })));
-const OtherPayment = lazy(() => import('./pages/OtherPayment').then((m) => ({ default: m.OtherPayment })));
-const Loyalty = lazy(() => import('./pages/Loyalty').then((m) => ({ default: m.Loyalty })));
-const About = lazy(() => import('./pages/About').then((m) => ({ default: m.About })));
-const LegalMentions = lazy(() => import('./pages/LegalMentions').then((m) => ({ default: m.LegalMentions })));
-const Cart = lazy(() => import('./pages/Cart').then((m) => ({ default: m.Cart })));
+const Catalogue = lazyWithRetry(() => import('./pages/Catalogue').then((m) => ({ default: m.Catalogue })));
+const CustomOrder = lazyWithRetry(() => import('./pages/CustomOrder').then((m) => ({ default: m.CustomOrder })));
+const Promotions = lazyWithRetry(() => import('./pages/Promotions').then((m) => ({ default: m.Promotions })));
+const AdminDashboard = lazyWithRetry(() => import('./pages/AdminDashboard').then((m) => ({ default: m.AdminDashboard })));
+const AdminLogin = lazyWithRetry(() => import('./pages/AdminLogin').then((m) => ({ default: m.AdminLogin })));
+const Payment = lazyWithRetry(() => import('./pages/Payment').then((m) => ({ default: m.Payment })));
+const OtherPayment = lazyWithRetry(() => import('./pages/OtherPayment').then((m) => ({ default: m.OtherPayment })));
+const Loyalty = lazyWithRetry(() => import('./pages/Loyalty').then((m) => ({ default: m.Loyalty })));
+const About = lazyWithRetry(() => import('./pages/About').then((m) => ({ default: m.About })));
+const LegalMentions = lazyWithRetry(() => import('./pages/LegalMentions').then((m) => ({ default: m.LegalMentions })));
+const Cart = lazyWithRetry(() => import('./pages/Cart').then((m) => ({ default: m.Cart })));
 
 function AppShell() {
   const location = useLocation();
@@ -92,12 +163,14 @@ function AppShell() {
 
 export default function App() {
   return (
-    <Router>
-      <CartProvider>
-        <PageLoader />
-        <ScrollToTop />
-        <AppShell />
-      </CartProvider>
-    </Router>
+    <AppErrorBoundary>
+      <Router>
+        <CartProvider>
+          <PageLoader />
+          <ScrollToTop />
+          <AppShell />
+        </CartProvider>
+      </Router>
+    </AppErrorBoundary>
   );
 }
