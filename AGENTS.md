@@ -7,10 +7,9 @@
 - **Backend / API :** Node.js 22 (ESM), Express, Socket.IO, `express-rate-limit`, `bcryptjs`, `jsonwebtoken`, `multer`.
 - **Base de données & Auth :** PostgreSQL (`pg`) — local (`127.0.0.1:5432/le_ci`) en dev et Railway PostgreSQL en production. Auth JWT séparée : Admin RBAC (`gerant` / `employe`) + Espace Client/Fidélité (téléphone 8 chiffres BF + code PIN optionnel).
 - **Paiements & Médias :** Orange Money, Moov Money, Wave (validation automatique via webhook SMS MacroDroid `Le_Ci.macro` + paiement par un proche `/pay/:token`), Cloudinary (images & vidéo Hero optimisées `f_auto,q_auto`).
-- **Hébergement & Workflow Git :** GitHub (`zongokenoch95/Le_Ci`) → Railway (`dev` = auto-deploy **Staging** `https://web-staging-605f7a13.up.railway.app/`, `main` = auto-deploy **Production** `https://web-production-416f2217.up.railway.app/`).
-  - **Branche de travail obligatoire :** toujours travailler sur **`dev`**.
-  - **Déploiement automatique Staging :** après chaque modification validée par build (`npm run ci:check`), **toujours commiter et pousser automatiquement sur `dev`** (`git push origin dev`) pour que l'environnement **Staging** en ligne soit immédiatement à jour.
-  - **Mise en production :** ne jamais pousser directement sur `main` sans validation explicite de l'utilisateur (« Feu vert » → `merge dev -> main`).
+- **Hébergement & Workflow Git :** GitHub (`zongokenoch95/Le_Ci`) → Railway (**Production** `https://web-production-416f2217.up.railway.app/`, auto-deploy sur `main`).
+  - **Branche de travail active :** **`main`** (mode Production directe demandé par l'utilisateur — Staging mis de côté).
+  - **Déploiement automatique Production :** après chaque modification validée par build (`npm run ci:check`), **commiter et pousser directement sur `main`** (`git push origin main`) pour que la **Production** en ligne soit immédiatement à jour.
 - **Juridiction par défaut :** Burkina Faso (`Loi n° 001-2021/AN` — CIL, `Loi n° 014-2024/ALT` — ANSSI).
 
 ## 2. Architecture & Périmètres anti-conflits (Multi-agents)
