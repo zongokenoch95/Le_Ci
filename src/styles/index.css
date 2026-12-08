@@ -5,7 +5,7 @@
 @import './globals.css';
 
 /* ========================================================================= */
-/* ADMIN DASHBOARD — TYPOGRAPHIE SIMPLE SANS FANTAISIE                       */
+/* ADMIN DASHBOARD — SHADCN ADMIN NEUTRAL MINIMALIST DESIGN SYSTEM           */
 /* ========================================================================= */
 .admin-shell,
 .admin-shell h1,
@@ -21,12 +21,13 @@
 .admin-shell select,
 .admin-shell textarea,
 .admin-shell a {
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-  letter-spacing: normal;
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  letter-spacing: -0.01em;
 }
 
 .admin-shell .font-mono {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
 }
 
 .admin-shell h1 {
@@ -34,58 +35,140 @@
   line-height: inherit;
 }
 
+/* Normalisation des rayons façon Shadcn UI (propres, jamais excessifs) */
+.admin-shell .rounded-3xl {
+  border-radius: 0.75rem !important; /* 12px */
+}
+.admin-shell .rounded-2xl {
+  border-radius: 0.5rem !important; /* 8px */
+}
+.admin-shell .rounded-xl {
+  border-radius: 0.5rem !important; /* 8px */
+}
+
+/* Micro-interactions tactiles subtiles (Emil Kowalski) */
+.admin-shell button,
+.admin-shell a[href],
+.admin-shell label.cursor-pointer {
+  transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.admin-shell button:not(:disabled):active,
+.admin-shell a[href]:active,
+.admin-shell label.cursor-pointer:active {
+  transform: scale(0.98);
+}
+
 /* ========================================================================= */
-/* ADMIN DASHBOARD — MODE CLAIR (LIGHT THEME OVERRIDES)                      */
+/* SHADCN ADMIN — MODE CLAIR NEUTRE MINIMALISTE (PAR DÉFAUT)                 */
+/* Palette Zinc : #FAFAFA canvas, #FFFFFF cartes, #E4E4E7 bordures 1px       */
 /* ========================================================================= */
 .admin-shell[data-admin-theme='light'] {
-  background-color: #f8fafc;
-  color: #0f172a;
+  background-color: #fafafa;
+  color: #09090b;
 }
 
 .admin-shell[data-admin-theme='light'] .admin-sidebar,
+.admin-shell[data-admin-theme='light'] .admin-topbar,
 .admin-shell[data-admin-theme='light'] .admin-mobile-header,
 .admin-shell[data-admin-theme='light'] .admin-mobile-drawer {
   background-color: #ffffff;
-  border-color: #e2e8f0;
-  color: #0f172a;
+  border-color: #e4e4e7;
+  color: #09090b;
 }
 
+.admin-shell[data-admin-theme='light'] .admin-topbar {
+  background-color: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(10px);
+}
+
+/* Surfaces sombres historiques mappées vers surfaces neutres Shadcn */
 .admin-shell[data-admin-theme='light'] .bg-\[\#0F172A\],
 .admin-shell[data-admin-theme='light'] .bg-\[\#0F172A\]\/60,
 .admin-shell[data-admin-theme='light'] .bg-\[\#0F172A\]\/80,
-.admin-shell[data-admin-theme='light'] .bg-\[\#0B1120\] {
-  background-color: #f1f5f9 !important;
+.admin-shell[data-admin-theme='light'] .bg-\[\#0B1120\],
+.admin-shell[data-admin-theme='light'] .bg-black\/40,
+.admin-shell[data-admin-theme='light'] .bg-black\/30,
+.admin-shell[data-admin-theme='light'] .bg-black\/20 {
+  background-color: #f4f4f5 !important;
 }
 
 .admin-shell[data-admin-theme='light'] .bg-\[\#1E293B\],
 .admin-shell[data-admin-theme='light'] .bg-\[\#1E293B\]\/80,
-.admin-shell[data-admin-theme='light'] .bg-\[\#111827\] {
+.admin-shell[data-admin-theme='light'] .bg-\[\#1E293B\]\/60,
+.admin-shell[data-admin-theme='light'] .bg-\[\#111827\],
+.admin-shell[data-admin-theme='light'] .bg-\[\#111827\]\/80 {
   background-color: #ffffff !important;
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.04);
 }
 
 .admin-shell[data-admin-theme='light'] .bg-white\/5,
 .admin-shell[data-admin-theme='light'] .bg-white\/10 {
-  background-color: #f1f5f9 !important;
+  background-color: #f4f4f5 !important;
 }
 
 .admin-shell[data-admin-theme='light'] .hover\:bg-white\/5:hover,
 .admin-shell[data-admin-theme='light'] .hover\:bg-white\/10:hover,
 .admin-shell[data-admin-theme='light'] .hover\:bg-white\/20:hover {
-  background-color: #e2e8f0 !important;
+  background-color: #e4e4e7 !important;
 }
 
 .admin-shell[data-admin-theme='light'] .border-white\/5,
 .admin-shell[data-admin-theme='light'] .border-white\/10,
 .admin-shell[data-admin-theme='light'] .border-white\/15,
-.admin-shell[data-admin-theme='light'] .border-white\/20 {
-  border-color: #e2e8f0 !important;
+.admin-shell[data-admin-theme='light'] .border-white\/20,
+.admin-shell[data-admin-theme='light'] .border-slate-700,
+.admin-shell[data-admin-theme='light'] .border-gray-700 {
+  border-color: #e4e4e7 !important;
 }
 
+/* Hiérarchie typographique neutre (contraste WCAG >= 4.5:1) */
 .admin-shell[data-admin-theme='light'] .text-white {
-  color: #0f172a !important;
+  color: #09090b !important;
 }
 
-/* Preserve white text on solid colored buttons/badges in light mode */
+.admin-shell[data-admin-theme='light'] .text-gray-200,
+.admin-shell[data-admin-theme='light'] .text-gray-300,
+.admin-shell[data-admin-theme='light'] .text-slate-300 {
+  color: #3f3f46 !important;
+}
+
+.admin-shell[data-admin-theme='light'] .text-gray-400,
+.admin-shell[data-admin-theme='light'] .text-gray-500,
+.admin-shell[data-admin-theme='light'] .text-slate-400 {
+  color: #71717a !important;
+}
+
+/* Couleurs sémantiques lisibles sur fond blanc */
+.admin-shell[data-admin-theme='light'] .text-amber-300,
+.admin-shell[data-admin-theme='light'] .text-amber-400,
+.admin-shell[data-admin-theme='light'] .text-\[\#F8BE40\] {
+  color: #b45309 !important;
+}
+
+.admin-shell[data-admin-theme='light'] .text-emerald-300,
+.admin-shell[data-admin-theme='light'] .text-emerald-400 {
+  color: #047857 !important;
+}
+
+.admin-shell[data-admin-theme='light'] .text-rose-300,
+.admin-shell[data-admin-theme='light'] .text-rose-400 {
+  color: #be123c !important;
+}
+
+.admin-shell[data-admin-theme='light'] .text-sky-300,
+.admin-shell[data-admin-theme='light'] .text-sky-400 {
+  color: #0369a1 !important;
+}
+
+.admin-shell[data-admin-theme='light'] .text-purple-300,
+.admin-shell[data-admin-theme='light'] .text-purple-400 {
+  color: #6d28d9 !important;
+}
+
+/* Préserver le texte blanc sur les boutons/badges pleins colorés */
+.admin-shell[data-admin-theme='light'] .bg-zinc-900,
+.admin-shell[data-admin-theme='light'] .bg-zinc-900 *,
 .admin-shell[data-admin-theme='light'] .bg-\[\#581C87\],
 .admin-shell[data-admin-theme='light'] .bg-\[\#581C87\] *,
 .admin-shell[data-admin-theme='light'] .bg-blue-600,
@@ -107,52 +190,61 @@
   color: #ffffff !important;
 }
 
-.admin-shell[data-admin-theme='light'] .text-gray-300,
-.admin-shell[data-admin-theme='light'] .text-gray-200 {
-  color: #334155 !important;
+/* Boutons jaunes/or toujours texte noir (règle globale) */
+.admin-shell[data-admin-theme='light'] .bg-\[\#F8BE40\],
+.admin-shell[data-admin-theme='light'] .bg-\[\#F8BE40\] *,
+.admin-shell[data-admin-theme='light'] .bg-\[\#D4AF37\],
+.admin-shell[data-admin-theme='light'] .bg-\[\#D4AF37\] * {
+  color: #09090b !important;
 }
 
-.admin-shell[data-admin-theme='light'] .text-gray-400,
-.admin-shell[data-admin-theme='light'] .text-gray-500 {
-  color: #64748b !important;
-}
-
+/* Champs de saisie style Shadcn */
 .admin-shell[data-admin-theme='light'] input,
 .admin-shell[data-admin-theme='light'] select,
 .admin-shell[data-admin-theme='light'] textarea {
   background-color: #ffffff !important;
-  color: #0f172a !important;
-  border-color: #cbd5e1 !important;
+  color: #09090b !important;
+  border-color: #e4e4e7 !important;
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.03);
+}
+
+.admin-shell[data-admin-theme='light'] input:focus,
+.admin-shell[data-admin-theme='light'] select:focus,
+.admin-shell[data-admin-theme='light'] textarea:focus {
+  border-color: #18181b !important;
+  box-shadow: 0 0 0 2px rgba(24, 24, 27, 0.1) !important;
 }
 
 /* ========================================================================= */
-/* ADMIN DASHBOARD — COINS RECTANGULAIRES & ANIMATION DE CLIC SUR BOUTONS    */
+/* SHADCN ADMIN — MODE SOMBRE NEUTRE (SI BASCULÉ PAR L'UTILISATEUR)          */
 /* ========================================================================= */
-.admin-shell button,
-.admin-shell a,
-.admin-shell input,
-.admin-shell select,
-.admin-shell textarea,
-.admin-shell section,
-.admin-shell aside,
-.admin-shell [class*="rounded-"] {
-  border-radius: 0 !important;
+.admin-shell[data-admin-theme='dark'] {
+  background-color: #09090b;
+  color: #fafafa;
 }
 
-.admin-shell .animate-spin,
-.admin-shell .animate-ping {
-  border-radius: 9999px !important;
+.admin-shell[data-admin-theme='dark'] .admin-sidebar,
+.admin-shell[data-admin-theme='dark'] .admin-topbar,
+.admin-shell[data-admin-theme='dark'] .admin-mobile-header,
+.admin-shell[data-admin-theme='dark'] .admin-mobile-drawer {
+  background-color: #09090b;
+  border-color: #27272a;
+  color: #fafafa;
 }
 
-.admin-shell button,
-.admin-shell a[href],
-.admin-shell label.cursor-pointer {
-  transition: transform 90ms cubic-bezier(0.16, 1, 0.3, 1), filter 120ms ease, background-color 150ms ease, border-color 150ms ease, box-shadow 150ms ease;
+.admin-shell[data-admin-theme='dark'] .bg-\[\#111827\],
+.admin-shell[data-admin-theme='dark'] .bg-\[\#1E293B\],
+.admin-shell[data-admin-theme='dark'] .bg-\[\#1E293B\]\/80 {
+  background-color: #111114 !important;
+  border-color: #27272a !important;
 }
 
-.admin-shell button:not(:disabled):active,
-.admin-shell a[href]:active,
-.admin-shell label.cursor-pointer:active {
-  transform: scale(0.96) !important;
-  filter: brightness(0.9) !important;
+.admin-shell[data-admin-theme='dark'] .bg-\[\#0F172A\],
+.admin-shell[data-admin-theme='dark'] .bg-\[\#0B1120\] {
+  background-color: #09090b !important;
+}
+
+.admin-shell[data-admin-theme='dark'] .border-white\/10,
+.admin-shell[data-admin-theme='dark'] .border-white\/15 {
+  border-color: #27272a !important;
 }

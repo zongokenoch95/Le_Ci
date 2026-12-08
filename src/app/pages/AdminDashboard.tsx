@@ -60,7 +60,9 @@ import {
   ExternalLink,
   Copy,
   Download,
-  Star
+  Star,
+  PanelLeft,
+  ChevronRight
 } from 'lucide-react';
 import { 
   getAdminOrders, 
@@ -153,11 +155,12 @@ export function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<'orders' | 'menu' | 'stats' | 'loyalty' | 'team' | 'delivery'>('orders');
   const [adminTheme, setAdminTheme] = useState<'dark' | 'light'>(() => {
     try {
-      return localStorage.getItem('le_ci_admin_theme') === 'light' ? 'light' : 'dark';
+      return localStorage.getItem('le_ci_admin_theme_v2') === 'dark' ? 'dark' : 'light';
     } catch {
-      return 'dark';
+      return 'light';
     }
   });
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [orderSearch, setOrderSearch] = useState('');
   const [copiedRef, setCopiedRef] = useState<string | null>(null);
@@ -198,7 +201,7 @@ export function AdminDashboard() {
     setAdminTheme((prev) => {
       const next = prev === 'dark' ? 'light' : 'dark';
       try {
-        localStorage.setItem('le_ci_admin_theme', next);
+        localStorage.setItem('le_ci_admin_theme_v2', next);
       } catch {}
       return next;
     });
@@ -210,7 +213,7 @@ export function AdminDashboard() {
   };
 
   const tabTitles: Record<typeof activeTab, string> = {
-    orders: 'Commande',
+    orders: 'Commandes',
     menu: 'Gestion des Plats',
     stats: 'Statistiques & Ventes',
     loyalty: 'Fidélité',
@@ -1147,164 +1150,219 @@ export function AdminDashboard() {
     (o) => o.statut === 'EN_ATTENTE_DE_PAIEMENT' || o.statut === 'EN_PREPARATION'
   ).length;
 
-  const renderSidebarContent = () => (
+  const isLight = adminTheme === 'light';
+
+  const navItemClass = (isActive: boolean, collapsed = false) =>
+    `w-full flex items-center ${collapsed ? 'justify-center px-2' : 'justify-between px-3'} py-2 rounded-lg text-[13px] transition-colors cursor-pointer ${
+      isActive
+        ? isLight
+          ? 'bg-zinc-100 text-zinc-950 font-semibold'
+          : 'bg-zinc-800/90 text-white font-semibold'
+        : isLight
+          ? 'text-zinc-600 hover:bg-zinc-100/70 hover:text-zinc-950 font-medium'
+          : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-100 font-medium'
+    }`;
+
+  const renderSidebarContent = (collapsed = false) => (
     <>
-      <div className="overflow-y-auto flex-1">
-        {/* Logo de la pâtisserie uniquement avec le nom */}
-        <div className="p-5 border-b border-white/10">
-          <div className="flex items-center gap-3 mb-4">
+      <div className="overflow-y-auto flex-1 flex flex-col">
+        {/* En-tête Marque (style Shadcn TeamSwitcher) */}
+        <div className={`h-14 border-b ${isLight ? 'border-zinc-200' : 'border-zinc-800'} flex items-center ${collapsed ? 'justify-center px-2' : 'px-4 gap-2.5'} shrink-0`}>
+          <div className={`w-8 h-8 rounded-lg border ${isLight ? 'border-zinc-200 bg-white' : 'border-zinc-800 bg-zinc-900'} p-0.5 flex items-center justify-center shrink-0 shadow-xs`}>
             <img
               src="https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894778/logo.webp"
               alt="Les Douceurs de Lê-Ci"
-              className="w-10 h-10 rounded-xl object-contain bg-white p-0.5 shadow-md shrink-0"
+              className="w-full h-full object-contain rounded-md"
             />
-            <h1 className="font-extrabold text-sm text-white tracking-wide leading-tight">
-              Les Douceurs de Lê-Ci
-            </h1>
           </div>
-
-          {/* Badge Rôle Utilisateur */}
-          <div className="p-3 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-between">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-bold shrink-0 ${
-                isGerant ? 'bg-amber-500/20 text-[#F8BE40]' : 'bg-sky-500/20 text-sky-400'
-              }`}>
-                {isGerant ? <Crown size={15} /> : <ChefHat size={15} />}
-              </div>
-              <div className="truncate">
-                <div className="text-xs font-bold text-white truncate">{currentUser?.name}</div>
-                <div className="text-[10px] text-amber-400/90 capitalize">{currentUser?.role === 'gerant' ? '👑 Gérant' : '👨‍🍳 Employé'}</div>
-              </div>
+          {!collapsed && (
+            <div className="min-w-0 flex-1">
+              <h1 className={`font-semibold text-[13px] leading-tight truncate ${isLight ? 'text-zinc-950' : 'text-zinc-50'}`}>
+                Les Douceurs de Lê-Ci
+              </h1>
+              <p className={`text-[11px] truncate ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
+                Administration
+              </p>
             </div>
-            <button
-              type="button"
-              onClick={handleLogout}
-              title="Se déconnecter"
-              className="p-2 text-gray-400 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition cursor-pointer shrink-0"
-            >
-              <LogOut size={16} />
-            </button>
-          </div>
+          )}
         </div>
 
-        {/* Onglets Navigation RBAC */}
-        <nav className="p-4 space-y-1.5">
-          <button
-            type="button"
-            onClick={() => selectTab('orders')}
-            className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl text-xs font-bold transition cursor-pointer ${
-              activeTab === 'orders'
-                ? 'bg-amber-500/15 text-[#F8BE40] border border-amber-500/35 shadow-sm'
-                : 'text-gray-300 hover:bg-white/5 hover:text-white border border-transparent'
-            }`}
-          >
-            <div className="flex items-center gap-3">
-              <Package size={17} />
-              <span>Commande</span>
-            </div>
-            {pendingOrdersCount > 0 && (
-              <span className={`text-[10px] px-2 py-0.5 rounded-full font-extrabold ${
-                activeTab === 'orders' ? 'bg-[#F8BE40] text-[#111827]' : 'bg-white/10 text-white'
-              }`}>
-                {pendingOrdersCount}
-              </span>
+        {/* Groupes de navigation RBAC */}
+        <nav className={`${collapsed ? 'p-2' : 'p-3'} space-y-5 flex-1`}>
+          <div>
+            {!collapsed && (
+              <p className={`px-3 mb-1.5 text-[11px] font-medium tracking-wide ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
+                Général
+              </p>
             )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => selectTab('menu')}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-bold transition cursor-pointer ${
-              activeTab === 'menu'
-                ? 'bg-amber-500/15 text-[#F8BE40] border border-amber-500/35 shadow-sm'
-                : 'text-gray-300 hover:bg-white/5 hover:text-white border border-transparent'
-            }`}
-          >
-            <UtensilsCrossed size={17} />
-            <span>Gestion des Plats</span>
-          </button>
-
-          {isGerant && (
-            <button
-              type="button"
-              onClick={() => selectTab('stats')}
-              className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-bold transition cursor-pointer ${
-                activeTab === 'stats'
-                  ? 'bg-amber-500/15 text-[#F8BE40] border border-amber-500/35 shadow-sm'
-                  : 'text-gray-300 hover:bg-white/5 hover:text-white border border-transparent'
-              }`}
-            >
-              <BarChart3 size={17} />
-              <span>Statistiques & Ventes</span>
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => selectTab('loyalty')}
-            className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl text-xs font-bold transition cursor-pointer ${
-              activeTab === 'loyalty'
-                ? 'bg-amber-500/15 text-[#F8BE40] border border-amber-500/35 shadow-sm'
-                : 'text-gray-300 hover:bg-white/5 hover:text-white border border-transparent'
-            }`}
-          >
-            <Award size={17} />
-            <span>Fidélité</span>
-          </button>
-
-          {isGerant && (
-            <>
+            <div className="space-y-1">
               <button
                 type="button"
-                onClick={() => selectTab('team')}
-                className={`w-full flex items-center justify-between px-4 py-3 rounded-2xl text-xs font-bold transition cursor-pointer ${
-                  activeTab === 'team'
-                    ? 'bg-amber-500/15 text-[#F8BE40] border border-amber-500/35 shadow-sm'
-                    : 'text-gray-300 hover:bg-white/5 hover:text-white border border-transparent'
-                }`}
+                onClick={() => selectTab('orders')}
+                title="Commandes"
+                className={navItemClass(activeTab === 'orders', collapsed)}
               >
-                <div className="flex items-center gap-3">
-                  <Users size={17} />
-                  <span>Utilisateurs</span>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Package size={16} className="shrink-0" />
+                  {!collapsed && <span className="truncate">Commandes</span>}
                 </div>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/10 font-bold">
-                  {teamUsers.length}
-                </span>
+                {!collapsed && pendingOrdersCount > 0 && (
+                  <span
+                    className={`text-[11px] px-1.5 py-0.5 rounded-md font-semibold tabular-nums ${
+                      activeTab === 'orders'
+                        ? isLight
+                          ? 'bg-zinc-900 text-white'
+                          : 'bg-zinc-100 text-zinc-900'
+                        : isLight
+                          ? 'bg-zinc-200/80 text-zinc-800'
+                          : 'bg-zinc-800 text-zinc-200'
+                    }`}
+                  >
+                    {pendingOrdersCount}
+                  </span>
+                )}
               </button>
-            </>
+
+              <button
+                type="button"
+                onClick={() => selectTab('menu')}
+                title="Gestion des Plats"
+                className={navItemClass(activeTab === 'menu', collapsed)}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <UtensilsCrossed size={16} className="shrink-0" />
+                  {!collapsed && <span className="truncate">Gestion des Plats</span>}
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => selectTab('loyalty')}
+                title="Fidélité"
+                className={navItemClass(activeTab === 'loyalty', collapsed)}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Award size={16} className="shrink-0" />
+                  {!collapsed && <span className="truncate">Fidélité</span>}
+                </div>
+              </button>
+            </div>
+          </div>
+
+          {isGerant && (
+            <div>
+              {!collapsed && (
+                <p className={`px-3 mb-1.5 text-[11px] font-medium tracking-wide ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
+                  Gestion
+                </p>
+              )}
+              <div className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => selectTab('stats')}
+                  title="Statistiques & Ventes"
+                  className={navItemClass(activeTab === 'stats', collapsed)}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <BarChart3 size={16} className="shrink-0" />
+                    {!collapsed && <span className="truncate">Statistiques &amp; Ventes</span>}
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => selectTab('team')}
+                  title="Utilisateurs"
+                  className={navItemClass(activeTab === 'team', collapsed)}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Users size={16} className="shrink-0" />
+                    {!collapsed && <span className="truncate">Utilisateurs</span>}
+                  </div>
+                  {!collapsed && (
+                    <span
+                      className={`text-[11px] px-1.5 py-0.5 rounded-md font-medium tabular-nums ${
+                        isLight ? 'bg-zinc-100 text-zinc-600' : 'bg-zinc-800 text-zinc-400'
+                      }`}
+                    >
+                      {teamUsers.length}
+                    </span>
+                  )}
+                </button>
+              </div>
+            </div>
           )}
         </nav>
       </div>
 
-      {/* Pied de sidebar */}
-      <div className="p-4 border-t border-white/10 space-y-2.5">
-        <button
-          type="button"
-          onClick={toggleAdminTheme}
-          className="w-full py-2.5 px-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-bold text-white transition flex items-center justify-center gap-2 cursor-pointer"
-        >
-          {adminTheme === 'dark' ? <Sun size={15} className="text-amber-400" /> : <Moon size={15} className="text-sky-600" />}
-          <span>{adminTheme === 'dark' ? 'Thème clair' : 'Thème sombre'}</span>
-        </button>
-
+      {/* Pied de sidebar (NavUser style Shadcn Admin) */}
+      <div className={`${collapsed ? 'p-2' : 'p-3'} border-t ${isLight ? 'border-zinc-200' : 'border-zinc-800'} space-y-2`}>
         <button
           type="button"
           onClick={() => {
             setMobileMenuOpen(false);
             navigate('/');
           }}
-          className="w-full py-2.5 px-4 rounded-2xl bg-[#F8BE40] hover:bg-[#e5ac2e] text-[#2B1204] font-extrabold text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer"
+          title="Accéder à la boutique"
+          className={`w-full py-2 ${collapsed ? 'px-2 justify-center' : 'px-3 justify-center gap-2'} rounded-lg border text-xs font-medium transition flex items-center cursor-pointer ${
+            isLight
+              ? 'border-zinc-200 bg-white hover:bg-zinc-100 text-zinc-800 shadow-2xs'
+              : 'border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-zinc-200'
+          }`}
         >
-          <ExternalLink size={15} />
-          <span>Accéder à l'espace client</span>
+          <ExternalLink size={14} className="shrink-0" />
+          {!collapsed && <span>Voir la boutique</span>}
         </button>
+
+        <div
+          className={`p-2 rounded-lg border flex items-center ${collapsed ? 'justify-center' : 'justify-between gap-2'} ${
+            isLight ? 'bg-zinc-50 border-zinc-200/80' : 'bg-zinc-900/80 border-zinc-800'
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div
+              className={`w-8 h-8 rounded-lg flex items-center justify-center text-xs font-semibold shrink-0 ${
+                isLight
+                  ? 'bg-zinc-900 text-white'
+                  : 'bg-zinc-100 text-zinc-900'
+              }`}
+            >
+              {isGerant ? <Crown size={14} /> : <ChefHat size={14} />}
+            </div>
+            {!collapsed && (
+              <div className="min-w-0">
+                <div className={`text-xs font-semibold truncate ${isLight ? 'text-zinc-950' : 'text-zinc-100'}`}>
+                  {currentUser?.name}
+                </div>
+                <div className={`text-[11px] truncate ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
+                  {currentUser?.role === 'gerant' ? 'Gérant' : 'Employé'}
+                </div>
+              </div>
+            )}
+          </div>
+          {!collapsed && (
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Se déconnecter"
+              aria-label="Se déconnecter"
+              className={`p-1.5 rounded-md transition cursor-pointer shrink-0 ${
+                isLight
+                  ? 'text-zinc-500 hover:text-rose-600 hover:bg-rose-50'
+                  : 'text-zinc-400 hover:text-rose-400 hover:bg-rose-500/10'
+              }`}
+            >
+              <LogOut size={15} />
+            </button>
+          )}
+        </div>
       </div>
     </>
   );
 
   return (
     <div
-      className="admin-shell min-h-screen bg-[#0B1120] text-white flex flex-col md:flex-row"
+      className="admin-shell min-h-screen flex flex-col md:flex-row"
       data-admin-theme={adminTheme}
     >
       {/* FEEDBACK VISUEL GLOBAL SUR ACTIONS DU DASHBOARD */}
@@ -1314,53 +1372,17 @@ export function AdminDashboard() {
             initial={{ opacity: 0, y: -12 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
-            className={`fixed top-4 right-4 z-[80] px-4 py-3 border shadow-2xl flex items-center gap-2.5 text-xs font-extrabold ${
+            className={`fixed top-4 right-4 z-[80] px-4 py-3 rounded-lg border shadow-lg flex items-center gap-2.5 text-xs font-semibold ${
               actionFeedback.type === 'error'
-                ? 'bg-rose-950/95 border-rose-500 text-rose-100'
-                : 'bg-emerald-950/95 border-emerald-400 text-emerald-100'
+                ? 'bg-rose-600 border-rose-700 text-white'
+                : 'bg-zinc-900 border-zinc-800 text-white'
             }`}
           >
-            {actionFeedback.type === 'error' ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}
+            {actionFeedback.type === 'error' ? <AlertTriangle size={15} /> : <CheckCircle2 size={15} className="text-emerald-400" />}
             <span>{actionFeedback.text}</span>
           </motion.div>
         )}
       </AnimatePresence>
-
-      {/* HEADER MOBILE-FIRST AVEC MENU BURGER */}
-      <header className="md:hidden sticky top-0 z-30 admin-mobile-header bg-[#111827] border-b border-white/10 px-4 py-3 flex items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(true)}
-          aria-label="Ouvrir le menu"
-          className="w-11 h-11 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-white transition cursor-pointer shrink-0"
-        >
-          <Menu size={20} />
-        </button>
-
-        <div className="min-w-0 flex-1 px-1">
-          <p className="text-sm font-black text-white truncate">{tabTitles[activeTab]}</p>
-          <p className="text-[11px] font-bold text-[#F8BE40] truncate">Les Douceurs de Lê-Ci</p>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={toggleAdminTheme}
-            aria-label="Changer de thème"
-            className="w-10 h-10 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-amber-400 transition cursor-pointer"
-          >
-            {adminTheme === 'dark' ? <Sun size={17} /> : <Moon size={17} />}
-          </button>
-          <button
-            type="button"
-            onClick={loadOrders}
-            aria-label="Actualiser"
-            className="w-10 h-10 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-white transition cursor-pointer"
-          >
-            <RefreshCw size={17} className={loading ? 'animate-spin' : ''} />
-          </button>
-        </div>
-      </header>
 
       {/* DRAWER BURGER MOBILE */}
       <AnimatePresence>
@@ -1370,77 +1392,160 @@ export function AdminDashboard() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={() => setMobileMenuOpen(false)}
-            className="md:hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex"
+            className="md:hidden fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex"
           >
             <motion.aside
               initial={{ x: '-100%' }}
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
-              transition={{ type: 'spring', damping: 28, stiffness: 280 }}
+              transition={{ type: 'spring', damping: 30, stiffness: 320 }}
               onClick={(e) => e.stopPropagation()}
-              className="admin-mobile-drawer w-72 max-w-[85vw] h-full bg-[#111827] border-r border-white/10 flex flex-col justify-between relative"
+              className="admin-mobile-drawer w-72 max-w-[85vw] h-full border-r flex flex-col justify-between relative shadow-xl"
             >
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
                 aria-label="Fermer le menu"
-                className="absolute top-4 right-4 z-10 p-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-300 cursor-pointer"
+                className={`absolute top-3 right-3 z-10 p-2 rounded-lg cursor-pointer ${
+                  isLight ? 'text-zinc-500 hover:bg-zinc-100' : 'text-zinc-400 hover:bg-zinc-800'
+                }`}
               >
                 <X size={16} />
               </button>
-              {renderSidebarContent()}
+              {renderSidebarContent(false)}
             </motion.aside>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* SIDEBAR DESKTOP */}
-      <aside className="hidden md:flex md:w-64 lg:w-72 md:sticky md:top-0 md:h-screen admin-sidebar bg-[#111827] border-r border-white/10 flex-col justify-between shrink-0">
-        {renderSidebarContent()}
+      {/* SIDEBAR DESKTOP PLIABLE (SHADCN ADMIN) */}
+      <aside
+        className={`hidden md:flex ${
+          sidebarCollapsed ? 'md:w-[68px]' : 'md:w-64'
+        } md:sticky md:top-0 md:h-screen admin-sidebar border-r flex-col justify-between shrink-0 transition-[width] duration-200 ease-out`}
+      >
+        {renderSidebarContent(sidebarCollapsed)}
       </aside>
 
-      {/* CONTENU PRINCIPAL */}
-      <main className="flex-1 p-4 sm:p-8 overflow-y-auto">
+      {/* COLONNE PRINCIPALE : TOPBAR SHADCN + CONTENU */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* TOPBAR STICKY DESKTOP & MOBILE */}
+        <header className="admin-topbar sticky top-0 z-30 h-14 border-b px-4 sm:px-6 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            {/* Bouton burger mobile */}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Ouvrir le menu"
+              className={`md:hidden w-9 h-9 rounded-lg border flex items-center justify-center transition cursor-pointer shrink-0 ${
+                isLight
+                  ? 'border-zinc-200 bg-white hover:bg-zinc-100 text-zinc-700'
+                  : 'border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-zinc-200'
+              }`}
+            >
+              <Menu size={17} />
+            </button>
+
+            {/* Bouton plier/déplier sidebar desktop */}
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed((prev) => !prev)}
+              aria-label={sidebarCollapsed ? 'Déplier la barre latérale' : 'Réduire la barre latérale'}
+              title={sidebarCollapsed ? 'Déplier la barre latérale' : 'Réduire la barre latérale'}
+              className={`hidden md:inline-flex w-8 h-8 rounded-md items-center justify-center transition cursor-pointer shrink-0 ${
+                isLight
+                  ? 'text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950'
+                  : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100'
+              }`}
+            >
+              <PanelLeft size={17} />
+            </button>
+
+            <div className={`h-4 w-px shrink-0 ${isLight ? 'bg-zinc-200' : 'bg-zinc-800'}`} />
+
+            {/* Fil d'Ariane (Breadcrumb) */}
+            <div className="flex items-center gap-1.5 text-sm min-w-0">
+              <span className={`hidden sm:inline font-medium ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
+                Tableau de bord
+              </span>
+              <ChevronRight size={14} className={`hidden sm:inline shrink-0 ${isLight ? 'text-zinc-400' : 'text-zinc-600'}`} />
+              <span className={`font-semibold truncate ${isLight ? 'text-zinc-950' : 'text-zinc-50'}`}>
+                {tabTitles[activeTab]}
+              </span>
+              <span
+                className={`hidden sm:inline-flex items-center gap-1.5 ml-2 px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                  isLight
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                    : 'bg-emerald-500/10 border-emerald-500/25 text-emerald-400'
+                }`}
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                En direct
+              </span>
+            </div>
+          </div>
+
+          {/* Actions rapides à droite */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={loadOrders}
+              aria-label="Actualiser les données"
+              title="Actualiser"
+              className={`h-8 px-2.5 rounded-md border text-xs font-medium inline-flex items-center gap-1.5 transition cursor-pointer ${
+                isLight
+                  ? 'border-zinc-200 bg-white hover:bg-zinc-100 text-zinc-700'
+                  : 'border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-zinc-200'
+              }`}
+            >
+              <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
+              <span className="hidden sm:inline">Actualiser</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleAdminTheme}
+              aria-label={adminTheme === 'dark' ? 'Passer en thème clair' : 'Passer en thème sombre'}
+              title={adminTheme === 'dark' ? 'Thème clair' : 'Thème sombre'}
+              className={`w-8 h-8 rounded-md border flex items-center justify-center transition cursor-pointer ${
+                isLight
+                  ? 'border-zinc-200 bg-white hover:bg-zinc-100 text-zinc-700'
+                  : 'border-zinc-800 bg-zinc-900 hover:bg-zinc-800 text-zinc-200'
+              }`}
+            >
+              {adminTheme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
+          </div>
+        </header>
+
+        {/* CONTENU PRINCIPAL */}
+        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 overflow-y-auto">
         {/* ============================================================ */}
         {/* ONGLET 1 : COMMANDES & KDS (ACCESSIBLE TOUS PROFILS)           */}
         {/* ============================================================ */}
         {activeTab === 'orders' && (
           <div className="space-y-5">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-              <div className="hidden md:block">
-                <div className="flex items-center gap-2.5">
-                  <h2 className="text-2xl font-black text-white">Commande</h2>
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[11px] font-bold">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    En direct
-                  </span>
-                </div>
-                <p className="text-xs text-gray-400 mt-1">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-2xl font-bold tracking-tight text-white">Commandes</h2>
+                <p className="text-sm text-gray-400 mt-0.5">
                   {isGerant
-                    ? "Supervision globale de l'activité, encaissements Orange Money et statut des commandes."
+                    ? "Supervision globale de l'activité, encaissements Mobile Money et statut des commandes."
                     : 'Préparez les douceurs commandées et mettez à jour leur statut en temps réel.'}
                 </p>
               </div>
 
-              <div className="flex items-center gap-2.5 w-full lg:w-auto">
-                <div className="relative flex-1 lg:w-72">
-                  <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+              <div className="flex items-center gap-2.5 w-full sm:w-auto">
+                <div className="relative flex-1 sm:w-72">
+                  <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
                   <input
                     type="text"
                     value={orderSearch}
                     onChange={(e) => setOrderSearch(e.target.value)}
-                    placeholder="Réf (KHQL), client, tél..."
-                    className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-[#111827] border border-white/10 text-xs text-white placeholder-gray-400 focus:outline-none focus:border-[#F8BE40]"
+                    placeholder="Rechercher réf, client, tél..."
+                    className="w-full pl-9 pr-3.5 py-2 rounded-lg bg-[#111827] border border-white/10 text-sm text-white placeholder-gray-400 focus:outline-none"
                   />
                 </div>
-                <button
-                  type="button"
-                  onClick={loadOrders}
-                  className="hidden md:inline-flex px-4 py-2.5 rounded-2xl bg-[#111827] hover:bg-white/10 border border-white/10 text-xs font-bold transition items-center gap-2 cursor-pointer shrink-0"
-                >
-                  <RefreshCw size={14} className={loading ? 'animate-spin text-[#F8BE40]' : 'text-[#F8BE40]'} />
-                  <span>Actualiser</span>
-                </button>
               </div>
             </div>
 
@@ -3546,7 +3651,8 @@ export function AdminDashboard() {
           </div>
         )}
 
-      </main>
+        </main>
+      </div>
 
       {/* MODAL AJOUT / ÉDITION DE PLAT (GÉRANT) */}
       {isProductModalOpen && isGerant && (
