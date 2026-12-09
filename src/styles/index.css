@@ -68,13 +68,64 @@
   color: #09090b;
 }
 
-.admin-shell[data-admin-theme='light'] .admin-sidebar,
 .admin-shell[data-admin-theme='light'] .admin-topbar,
-.admin-shell[data-admin-theme='light'] .admin-mobile-header,
-.admin-shell[data-admin-theme='light'] .admin-mobile-drawer {
+.admin-shell[data-admin-theme='light'] .admin-mobile-header {
   background-color: #ffffff;
   border-color: #e4e4e7;
   color: #09090b;
+}
+
+.admin-shell[data-admin-theme='light'] .admin-sidebar,
+.admin-shell[data-admin-theme='light'] .admin-mobile-drawer {
+  background-color: #111111;
+  border-color: #222222;
+  color: #ffffff;
+}
+
+.admin-shell[data-admin-theme='light'] .admin-sidebar .text-white,
+.admin-shell[data-admin-theme='light'] .admin-mobile-drawer .text-white {
+  color: #ffffff !important;
+}
+
+.admin-shell[data-admin-theme='light'] .admin-sidebar .bg-\[\#F8BE40\],
+.admin-shell[data-admin-theme='light'] .admin-sidebar .bg-\[\#F8BE40\] *,
+.admin-shell[data-admin-theme='light'] .admin-mobile-drawer .bg-\[\#F8BE40\],
+.admin-shell[data-admin-theme='light'] .admin-mobile-drawer .bg-\[\#F8BE40\] * {
+  color: #111111 !important;
+}
+
+/* Boutons Téléphone & WhatsApp sur la fiche commande : toujours fond blanc + bord ombré */
+.admin-shell .order-contact-btn {
+  background-color: #ffffff !important;
+  color: #111111 !important;
+  border: 1px solid #e4e4e7 !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08) !important;
+}
+.admin-shell .order-contact-btn:hover {
+  background-color: #fafafa !important;
+  border-color: #d4d4d8 !important;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.12) !important;
+}
+
+/* Bloc Chiffre d'Affaires & Tooltip graphique style Axiom (toujours noir profond + texte blanc) */
+.admin-shell .axiom-dark-card {
+  background-color: #111111 !important;
+  border-color: #222222 !important;
+  color: #ffffff !important;
+  box-shadow: 0 10px 25px -10px rgba(0, 0, 0, 0.25) !important;
+}
+.admin-shell .axiom-dark-card .axiom-dark-title {
+  color: #ffffff !important;
+}
+.admin-shell .axiom-dark-card .axiom-dark-muted {
+  color: #a1a1aa !important;
+}
+.admin-shell .axiom-tooltip {
+  background-color: #111111 !important;
+  color: #ffffff !important;
+}
+.admin-shell .axiom-tooltip * {
+  color: #ffffff !important;
 }
 
 .admin-shell[data-admin-theme='light'] .admin-topbar {
@@ -185,6 +236,8 @@
 .admin-shell[data-admin-theme='light'] .bg-sky-600 *,
 .admin-shell[data-admin-theme='light'] .bg-purple-600,
 .admin-shell[data-admin-theme='light'] .bg-purple-600 *,
+.admin-shell[data-admin-theme='light'] .bg-amber-500,
+.admin-shell[data-admin-theme='light'] .bg-amber-500 *,
 .admin-shell[data-admin-theme='light'] .bg-amber-600,
 .admin-shell[data-admin-theme='light'] .bg-amber-600 * {
   color: #ffffff !important;
@@ -223,13 +276,18 @@
   color: #fafafa;
 }
 
-.admin-shell[data-admin-theme='dark'] .admin-sidebar,
 .admin-shell[data-admin-theme='dark'] .admin-topbar,
-.admin-shell[data-admin-theme='dark'] .admin-mobile-header,
-.admin-shell[data-admin-theme='dark'] .admin-mobile-drawer {
+.admin-shell[data-admin-theme='dark'] .admin-mobile-header {
   background-color: #09090b;
   border-color: #27272a;
   color: #fafafa;
+}
+
+.admin-shell[data-admin-theme='dark'] .admin-sidebar,
+.admin-shell[data-admin-theme='dark'] .admin-mobile-drawer {
+  background-color: #111111;
+  border-color: #27272a;
+  color: #ffffff;
 }
 
 .admin-shell[data-admin-theme='dark'] .bg-\[\#111827\],

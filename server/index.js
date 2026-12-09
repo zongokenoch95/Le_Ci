@@ -370,21 +370,31 @@ export function emitOrderCreated(order) {
 export function emitOrderValidated(order) {
   io.to(`order:${order.id}`).emit('order:status_changed', { orderId: order.id, statut: order.statut, order });
   io.to('staff:admin').emit('order:validated', order);
+  io.to('staff:admin').emit('order:status_changed', { orderId: order.id, statut: order.statut, order });
 }
 
 export function emitOrderCancelled(order) {
   io.to(`order:${order.id}`).emit('order:status_changed', { orderId: order.id, statut: order.statut, order });
   io.to('staff:admin').emit('order:cancelled', order);
+  io.to('staff:admin').emit('order:status_changed', { orderId: order.id, statut: order.statut, order });
 }
 
 export function emitOrderExpired(orderId) {
   io.to(`order:${orderId}`).emit('order:status_changed', { orderId, statut: 'ANNULEE' });
   io.to('staff:admin').emit('order:expired', { id: orderId });
+  io.to('staff:admin').emit('order:status_changed', { orderId, statut: 'ANNULEE' });
 }
 
 export function emitOrderReady(order) {
   io.to(`order:${order.id}`).emit('order:status_changed', { orderId: order.id, statut: order.statut, order });
   io.to('staff:admin').emit('order:ready', order);
+  io.to('staff:admin').emit('order:status_changed', { orderId: order.id, statut: order.statut, order });
+}
+
+export function emitOrderDelivered(order) {
+  io.to(`order:${order.id}`).emit('order:status_changed', { orderId: order.id, statut: order.statut, order });
+  io.to('staff:admin').emit('order:delivered', order);
+  io.to('staff:admin').emit('order:status_changed', { orderId: order.id, statut: order.statut, order });
 }
 
 // Notification spécifique : montant élevé en attente de vérification
@@ -994,7 +1004,7 @@ app.post('/api/orders/:id/finish', authenticateJwt, requireRole(['gerant', 'empl
 app.post('/api/orders/:id/deliver', authenticateJwt, requireRole(['gerant', 'employe']), async (req, res) => {
   try {
     const order = await db.deliverOrder(req.params.id);
-    emitOrderReady(order);
+    emitOrderDelivered(order);
     res.json({ success: true, message: 'Commande livrée / récupérée', order });
   } catch (err) {
     res.status(400).json({ error: err.message });
@@ -1198,11 +1208,29 @@ app.get('/api/loyalty/members', authenticateJwt, requireRole(['gerant', 'employe
   }
 });
 
-// Ajout manuel d'une commande (+1 cupcake) sur la carte d'un client (WhatsApp / Boutique)
-app.post('/api/admin/loyalty/add-order', authenticateJwt, requireRole(['gerant', 'employe']), async (req, res) => {
+// Ajout manuel d'une commande / points sur la carte d'un client (Gérant uniquement)
+app.post('/api/admin/loyalty/add-order', authenticateJwt, requireRole(['gerant']), async (req, res) => {
   try {
     const { phone, amountFcfa, reason } = req.body || {};
     const member = await db.creditLoyaltyOrderStamp({ phone, amountFcfa, reason });
+    res.json({ success: true, member });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+// Réinitialisation du code de sécurité (PIN) d'un client fidélité (Gérant uniquement)
+app.post('/api/admin/loyalty/reset-pin', authenticateJwt, requireRole(['gerant']), async (req, res) => {
+  try {
+    const { phone } = req.body || {};
+    const member = await db.resetLoyaltyMemberPin(phone);
+    await db.logAuditEvent({
+      eventType: 'LOYALTY_PIN_RESET',
+      ipAddress: req.ip || req.socket?.remoteAddress || 'unknown',
+      rawPayload: JSON.stringify({ phone: member.phone, byUserId: req.user?.id, byUserEmail: req.user?.email }),
+      result: 'SUCCESS',
+      details: `Code de sécurité fidélité réinitialisé pour ${member.name} (${member.phone}) par ${req.user?.name || req.user?.email}`
+    });
     res.json({ success: true, member });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
@@ -1235,6 +1263,97 @@ app.post('/api/loyalty/adjust', authenticateJwt, requireRole(['gerant']), async 
       reason
     });
     res.json({ success: true, message: 'Points ajustés avec succès', member });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// ==========================================
+// CATALOGUE DE RÉCOMPENSES & ÉCHANGES (NIVEAU 1)
+// ==========================================
+
+// Catalogue public des récompenses actives (Espace client)
+app.get('/api/loyalty/rewards', async (req, res) => {
+  try {
+    const rewards = await db.getLoyaltyRewards({ includeInactive: false });
+    res.json(rewards || []);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Catalogue complet côté Admin (actives + désactivées)
+app.get('/api/admin/loyalty/rewards', authenticateJwt, requireRole(['gerant', 'employe']), async (req, res) => {
+  try {
+    const rewards = await db.getLoyaltyRewards({ includeInactive: true });
+    res.json(rewards || []);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Créer une récompense (Gérant uniquement)
+app.post('/api/admin/loyalty/rewards', authenticateJwt, requireRole(['gerant']), async (req, res) => {
+  try {
+    const reward = await db.createLoyaltyReward(req.body || {});
+    res.status(201).json({ success: true, reward });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Modifier / activer / désactiver une récompense (Gérant uniquement)
+app.put('/api/admin/loyalty/rewards/:id', authenticateJwt, requireRole(['gerant']), async (req, res) => {
+  try {
+    const reward = await db.updateLoyaltyReward(Number(req.params.id), req.body || {});
+    res.json({ success: true, reward });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Supprimer une récompense (Gérant uniquement)
+app.delete('/api/admin/loyalty/rewards/:id', authenticateJwt, requireRole(['gerant']), async (req, res) => {
+  try {
+    await db.deleteLoyaltyReward(Number(req.params.id));
+    res.json({ success: true });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Échanger une récompense contre des points (Client connecté uniquement — anti-IDOR)
+app.post('/api/loyalty/rewards/:id/claim', authenticateCustomerJwt, async (req, res) => {
+  try {
+    const result = await db.claimRewardCoupon({
+      phone: req.customer.phone,
+      rewardId: Number(req.params.id)
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Liste des coupons / récompenses échangées (Admin)
+app.get('/api/admin/loyalty/coupons', authenticateJwt, requireRole(['gerant', 'employe']), async (req, res) => {
+  try {
+    const coupons = await db.getAllLoyaltyCoupons();
+    res.json(coupons || []);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// Valider un code récompense côté boutique (Gérant & Employé)
+app.post('/api/admin/loyalty/coupons/validate', authenticateJwt, requireRole(['gerant', 'employe']), async (req, res) => {
+  try {
+    const { code } = req.body || {};
+    const result = await db.validateCouponCode({
+      code,
+      staffName: req.user?.name || req.user?.email || 'Personnel'
+    });
+    res.json(result);
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -1509,6 +1628,16 @@ app.post('/api/admin/users', authenticateJwt, requireRole(['gerant']), async (re
     const { name, email, password, role } = req.body;
     const newUser = await db.createAdminUser({ name, email, password, role });
     res.json({ success: true, user: newUser, message: 'Membre d\'équipe créé avec succès' });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+app.put('/api/admin/users/:id', authenticateJwt, requireRole(['gerant']), async (req, res) => {
+  try {
+    const { name, email, role, password } = req.body;
+    const updated = await db.updateAdminUser(Number(req.params.id), { name, email, role, password });
+    res.json({ success: true, user: updated });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }

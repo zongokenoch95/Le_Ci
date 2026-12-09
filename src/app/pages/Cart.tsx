@@ -297,6 +297,9 @@ export const Cart: React.FC = () => {
   const [bouquetCatalog, setBouquetCatalog] = useState<FlowerBouquet[]>(DEFAULT_BOUQUET_CATALOG);
   const [hasBouquet, setHasBouquet] = useState<boolean>(Boolean(savedPref?.hasBouquet));
   const [selectedBouquetId, setSelectedBouquetId] = useState<string>(savedPref?.selectedBouquetId || '');
+  const [bouquetQuantity, setBouquetQuantity] = useState<number>(() =>
+    Math.max(1, Number(savedPref?.bouquetQuantity) || 1)
+  );
 
   useEffect(() => {
     getProducts({ available: true })
@@ -351,6 +354,7 @@ export const Cart: React.FC = () => {
           cardMessage,
           hasBouquet,
           selectedBouquetId,
+          bouquetQuantity,
           notes: orderNotes
         })
       );
@@ -367,6 +371,7 @@ export const Cart: React.FC = () => {
     cardMessage,
     hasBouquet,
     selectedBouquetId,
+    bouquetQuantity,
     orderNotes
   ]);
   const [zoomedImage, setZoomedImage] = useState<{ src: string; alt: string } | null>(null);
@@ -458,26 +463,22 @@ export const Cart: React.FC = () => {
     }
   }, [activeLoyaltyPhone, totalAmount]);
 
-  // Calcul réductions et suppléments (2e commande : cadeau, 5e : -5%, 10e : livraison offerte + points cash)
-  const cycleOrders = memberInfo ? memberInfo.orders_count % 10 : 0;
-  const isSecondOrder = Boolean(memberInfo && cycleOrders === 1);
-  const isFifthOrder = Boolean(memberInfo && cycleOrders === 4);
-  const isTenthOrder = Boolean(memberInfo && cycleOrders === 9);
-  const effectiveDiscountPercent = isFifthOrder ? 5 : 0;
+  // Fidélité Niveau 1 (Option A : points cash configurables ; paliers par nombre de commandes réservés au Niveau 2)
+  const loyaltyProgramEnabled = memberInfo?.settings ? Boolean(memberInfo.settings.enabled) : true;
+  const isSecondOrder = false;
+  const isFifthOrder = false;
+  const isTenthOrder = false;
+  const effectiveDiscountPercent = 0;
   const safeTotalAmount = Number.isFinite(Number(totalAmount)) ? Number(totalAmount) : 0;
-  const tierDiscountAmount = Math.round((safeTotalAmount * effectiveDiscountPercent) / 100);
-  const cardDisplayCount = memberInfo
-    ? memberInfo.orders_count > 0 && memberInfo.orders_count % 10 === 0
-      ? 10
-      : memberInfo.orders_count % 10
-    : 0;
+  const tierDiscountAmount = 0;
+  const cardDisplayCount = 0;
   const effectiveGreetingCard = hasGreetingCard;
   const cardSupplement = effectiveGreetingCard ? 200 : 0;
   const selectedBouquet = useMemo(
     () => (hasBouquet ? bouquetCatalog.find((b) => b.id === selectedBouquetId) || null : null),
     [hasBouquet, bouquetCatalog, selectedBouquetId]
   );
-  const bouquetSupplement = selectedBouquet ? selectedBouquet.price : 0;
+  const bouquetSupplement = selectedBouquet ? selectedBouquet.price * bouquetQuantity : 0;
 
   const pointValue = Math.max(1, Number(memberInfo?.settings?.point_value_fcfa ?? 1));
   const minPointsToRedeem = Math.max(1, Number(memberInfo?.settings?.min_points_to_redeem ?? 1));
@@ -486,7 +487,7 @@ export const Cart: React.FC = () => {
     safeTotalAmount + cardSupplement + bouquetSupplement - tierDiscountAmount
   );
   const maxUsablePoints =
-    memberInfo && memberInfo.points >= minPointsToRedeem
+    loyaltyProgramEnabled && memberInfo && memberInfo.points >= minPointsToRedeem
       ? Math.min(memberInfo.points, Math.floor(amountBeforePoints / pointValue))
       : 0;
   const effectivePointsToUse =
@@ -676,7 +677,9 @@ export const Cart: React.FC = () => {
           : '',
         deliveryType === 'livraison' ? `Adresse: ${fullDeliveryAddress}` : 'Retrait boutique',
         effectiveGreetingCard ? `Carte de vœux (+200F): « ${cardMessage.trim()} »` : 'Sans carte',
-        selectedBouquet ? `Bouquet de fleurs (+${selectedBouquet.price}F): ${selectedBouquet.name}` : '',
+        selectedBouquet
+          ? `Bouquet de fleurs (×${bouquetQuantity}, +${(selectedBouquet.price * bouquetQuantity).toLocaleString('fr-FR')}F): ${selectedBouquet.name}`
+          : '',
         isSecondOrder ? 'Cadeau offert (2ème commande fidélité)' : '',
         isFifthOrder && tierDiscountAmount > 0 ? `Remise 5ème commande (-5%): -${tierDiscountAmount} FCFA` : '',
         isTenthOrder && deliveryType === 'livraison' ? 'Livraison offerte (10ème commande fidélité)' : '',
@@ -715,7 +718,7 @@ export const Cart: React.FC = () => {
           id: 9998,
           name: `Bouquet de fleurs — ${selectedBouquet.name}`,
           price: selectedBouquet.price,
-          quantity: 1,
+          quantity: bouquetQuantity,
           image: selectedBouquet.image,
           category: 'Bouquet de fleurs',
           portion: undefined,
@@ -1070,7 +1073,7 @@ export const Cart: React.FC = () => {
                     </div>
                     <span className="text-xs font-extrabold text-[#C20A0A] shrink-0">
                       {selectedBouquet
-                        ? `+${selectedBouquet.price.toLocaleString('fr-FR')} F`
+                        ? `+${(selectedBouquet.price * bouquetQuantity).toLocaleString('fr-FR')} F`
                         : 'Catalogue'}
                     </span>
                   </label>
@@ -1209,6 +1212,46 @@ export const Cart: React.FC = () => {
                         );
                       })}
                     </div>
+
+                    {/* Compteur de quantité pour associer un ou plusieurs bouquets */}
+                    {selectedBouquet && (
+                      <div className="mt-4 p-3.5 rounded-2xl bg-[#FDF8F2] border border-[#F6C58E]/70 flex flex-wrap items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="text-xs font-extrabold text-[#2B1204]">
+                            Nombre de bouquets ({selectedBouquet.name})
+                          </div>
+                          <div className="text-[11px] text-[#7A6356]">
+                            {selectedBouquet.price.toLocaleString('fr-FR')} F × {bouquetQuantity} ={' '}
+                            <strong className="text-[#C20A0A]">
+                              {(selectedBouquet.price * bouquetQuantity).toLocaleString('fr-FR')} FCFA
+                            </strong>
+                          </div>
+                        </div>
+
+                        <div className="inline-flex items-center gap-2 bg-white border border-gray-200 rounded-xl p-1 shadow-2xs">
+                          <button
+                            type="button"
+                            onClick={() => setBouquetQuantity((q) => Math.max(1, q - 1))}
+                            disabled={bouquetQuantity <= 1}
+                            aria-label="Diminuer le nombre de bouquets"
+                            className="w-9 h-9 rounded-lg flex items-center justify-center text-[#2B1204] hover:bg-gray-100 disabled:opacity-35 transition cursor-pointer"
+                          >
+                            <Minus size={15} />
+                          </button>
+                          <span className="min-w-[28px] text-center text-sm font-black text-[#2B1204] tabular-nums">
+                            {bouquetQuantity}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setBouquetQuantity((q) => Math.min(20, q + 1))}
+                            aria-label="Augmenter le nombre de bouquets"
+                            className="w-9 h-9 rounded-lg flex items-center justify-center text-[#2B1204] hover:bg-gray-100 transition cursor-pointer"
+                          >
+                            <Plus size={15} />
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </motion.div>
                 )}
               </div>
@@ -1575,10 +1618,13 @@ export const Cart: React.FC = () => {
                     <div className="p-3.5 rounded-2xl bg-[#FDF8F2] border border-[#F6C58E]/60 flex items-center justify-between gap-3 text-xs sm:text-sm">
                       <div className="min-w-0 flex-1 text-[#2B1204] font-extrabold flex items-center gap-2">
                         <Flower2 size={14} className="text-[#C20A0A] shrink-0" />
-                        <span className="truncate">{selectedBouquet.name}</span>
+                        <span className="truncate">
+                          {selectedBouquet.name}
+                          {bouquetQuantity > 1 ? ` × ${bouquetQuantity}` : ''}
+                        </span>
                       </div>
                       <div className="font-black text-sm sm:text-base text-[#C20A0A] shrink-0">
-                        +{selectedBouquet.price.toLocaleString('fr-FR')} F
+                        +{(selectedBouquet.price * bouquetQuantity).toLocaleString('fr-FR')} F
                       </div>
                     </div>
                   )}

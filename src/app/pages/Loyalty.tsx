@@ -26,7 +26,9 @@ import {
 } from 'lucide-react';
 import { 
   getLoyaltySettings, 
-  getLoyaltyMember, 
+  getLoyaltyMember,
+  getLoyaltyRewards,
+  claimLoyaltyReward,
   registerLoyaltyMember,
   loginLoyaltyMember,
   getCustomerMe,
@@ -34,7 +36,8 @@ import {
   updateCustomerProfile,
   logoutCustomer,
   LoyaltySettings, 
-  LoyaltyMember, 
+  LoyaltyMember,
+  LoyaltyReward,
   CustomerOrderSummary
 } from '../services/api';
 import { validateBurkinaPhone } from '../utils/phoneValidation';
@@ -66,6 +69,9 @@ function CupcakeIcon({ className = 'w-5 h-5' }: { className?: string }) {
 export function Loyalty() {
   const [settings, setSettings] = useState<LoyaltySettings | null>(null);
   const [member, setMember] = useState<LoyaltyMember | null>(null);
+  const [rewards, setRewards] = useState<LoyaltyReward[]>([]);
+  const [claimingRewardId, setClaimingRewardId] = useState<number | null>(null);
+  const [claimBanner, setClaimBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Authentification / Connexion Portail 2
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -104,9 +110,10 @@ export function Loyalty() {
     getCustomerOrders().then(setMyOrders).catch(() => []);
   };
 
-  // Chargement des paramètres et vérification session JWT client existante
+  // Chargement des paramètres, catalogue récompenses et vérification session JWT client existante
   useEffect(() => {
     getLoyaltySettings().then(setSettings).catch(() => null);
+    getLoyaltyRewards().then(setRewards).catch(() => []);
 
     if (initialNavMember) {
       loadAuthenticatedMember(initialNavMember);
@@ -423,11 +430,27 @@ export function Loyalty() {
                     className="w-full pl-10 pr-3 py-2.5 text-sm border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#D4AF37]"
                   />
                 </div>
-                <span className="text-[10px] text-gray-400 mt-1 block">
-                  {authMode === 'register'
-                    ? 'Facultatif : vous pourrez aussi créer un mot de passe plus tard dans votre espace.'
-                    : 'Laissez vide si vous n\'avez pas encore défini de mot de passe.'}
-                </span>
+                <div className="mt-1.5 flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[10px] text-gray-400">
+                    {authMode === 'register'
+                      ? 'Facultatif : vous pourrez aussi créer un mot de passe plus tard dans votre espace.'
+                      : 'Laissez vide si vous n\'avez pas encore défini de mot de passe.'}
+                  </span>
+                  {authMode === 'login' && (
+                    <a
+                      href={`https://wa.me/22677121289?text=${encodeURIComponent(
+                        `Bonjour Les Douceurs de Lê-Ci, j'ai oublié le code de sécurité de mon compte fidélité${
+                          formPhone.trim() ? ` (numéro : ${formPhone.trim()})` : ''
+                        }. Pouvez-vous le réinitialiser s'il vous plaît ?`
+                      )}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[11px] font-bold text-[#C20A0A] hover:underline underline-offset-2 shrink-0"
+                    >
+                      Code oublié ? (WhatsApp)
+                    </a>
+                  )}
+                </div>
               </div>
 
               <button
@@ -481,120 +504,75 @@ export function Loyalty() {
                 </button>
               </div>
             )}
-            {/* NOTIFICATION DE RÉCOMPENSE DÉBLOQUÉE (1/10, 4/10 ou 9/10) */}
-            {(cycleProgress === 1 || cycleProgress === 4 || cycleProgress === 9) && (
-              <motion.div
-                initial={{ opacity: 0, y: -8 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="max-w-xl mx-auto bg-gradient-to-r from-amber-50 via-[#FDF3E3] to-amber-50 border-2 border-[#F8BE40] rounded-3xl p-5 shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4"
-              >
-                <div className="flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-[#F8BE40] text-[#2B1204] flex items-center justify-center shrink-0">
-                    <Gift size={20} />
-                  </div>
-                  <div>
-                    <p className="text-sm font-black text-[#2B1204]">
-                      {cycleProgress === 1
-                        ? `Bravo ${member.name} ! Un cadeau offert débloqué !`
-                        : cycleProgress === 4
-                          ? `Bravo ${member.name} ! -5% débloqués !`
-                          : `Bravo ${member.name} ! Livraison offerte débloquée !`}
-                    </p>
-                    <p className="text-xs text-[#2B1204]/80 mt-0.5">
-                      {cycleProgress === 1
-                        ? 'Votre prochaine commande (2ème) inclut automatiquement un cadeau surprise offert !'
-                        : cycleProgress === 4
-                          ? 'Votre prochaine commande (5ème) bénéficie automatiquement de -5% de réduction dans votre panier.'
-                          : 'Votre prochaine commande (10ème) bénéficie automatiquement de la livraison offerte !'}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => navigate('/catalogue')}
-                  className="px-5 py-2.5 rounded-full bg-[#F8BE40] hover:bg-[#e5ac2e] text-[#2B1204] border-2 border-[#F8BE40] font-extrabold text-xs shadow-sm transition inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
-                >
-                  <span>
-                    {cycleProgress === 1
-                      ? 'Réclamer mon cadeau'
-                      : cycleProgress === 4
-                        ? 'Profiter de mes -5%'
-                        : 'Profiter de la livraison offerte'}
-                  </span>
-                  <ArrowRight size={14} />
-                </button>
-              </motion.div>
-            )}
+            {/* CARTE FIDÉLITÉ POINTS (NIVEAU 1) */}
+            {(() => {
+              const effSettings = settings || member.settings;
+              const isProgramEnabled = effSettings ? Boolean(effSettings.enabled) : true;
+              const pointValue = Math.max(1, Number(effSettings?.point_value_fcfa ?? 1));
+              const cashValue = (member.points || 0) * pointValue;
+              const earnRuleLabel =
+                effSettings?.earn_mode === 'order'
+                  ? `+${effSettings.points_per_order ?? 10} pts par commande validée`
+                  : `+${effSettings?.points_per_unit ?? 1} pt par ${Number(effSettings?.fcfa_per_point ?? 100).toLocaleString('fr-FR')} FCFA dépensés`;
 
-            {/* CARTE FIDÉLITÉ (10 CUPCAKES) */}
-            <div className="flex justify-center">
-              <div className="w-full flex flex-col items-center">
-                <div className="w-full max-w-md rounded-3xl p-6 sm:p-7 relative overflow-hidden shadow-2xl bg-gradient-to-br from-[#1F2937] via-[#111827] to-[#030712] text-white border border-[#D4AF37]/30 flex flex-col justify-between group">
-                  <div className="absolute -right-20 -top-20 w-60 h-60 bg-[#D4AF37]/20 rounded-full blur-3xl pointer-events-none group-hover:scale-125 transition-transform duration-700" />
-                  
-                  <div className="flex justify-between items-center relative z-10">
-                    <h3 className="text-base sm:text-lg font-black text-white tracking-tight">
-                      Les Douceurs de Lê-Ci
-                    </h3>
-                    <span className="text-base sm:text-lg font-black text-[#F8BE40] tracking-wide">
-                      {cardCount} / 10
-                    </span>
-                  </div>
+              return (
+                <div className="space-y-4">
+                  {!isProgramEnabled && (
+                    <div className="max-w-xl mx-auto bg-amber-50 border border-amber-300 rounded-2xl p-4 text-xs text-amber-900">
+                      <strong>Programme temporairement mis en pause :</strong> vos points déjà cumulés ({(member.points || 0).toLocaleString('fr-FR')} pts) et votre historique sont intégralement conservés.
+                    </div>
+                  )}
 
-                  {/* 2 lignes de 5 cercles contenant chacun un cupcake */}
-                  <div className="relative z-10 my-6 grid grid-cols-5 gap-2.5 sm:gap-3.5 justify-items-center">
-                    {Array.from({ length: 10 }, (_, idx) => {
-                      const step = idx + 1;
-                      const isEarned = step <= cardCount;
-                      const isMilestone = step === 2 || step === 5 || step === 10;
-                      return (
-                        <div key={step} className="flex flex-col items-center gap-1">
-                          <div
-                            title={
-                              step === 2
-                                ? '2ème commande : Cadeau offert'
-                                : step === 5
-                                  ? '5ème commande : -5%'
-                                  : step === 10
-                                    ? '10ème commande : Livraison offerte'
-                                    : `Commande ${step}/10`
-                            }
-                            className={`w-11 h-11 sm:w-12 sm:h-12 rounded-full flex items-center justify-center transition-all ${
-                              isEarned
-                                ? 'bg-[#F8BE40] text-[#2B1204] border-2 border-[#F8BE40] shadow-md'
-                                : isMilestone
-                                  ? 'bg-white/5 text-[#F8BE40]/85 border-2 border-dashed border-[#F8BE40]/75'
-                                  : 'bg-white/5 text-white/40 border-2 border-white/25'
-                            }`}
-                          >
-                            <CupcakeIcon className="w-5 h-5 sm:w-6 sm:h-6" />
-                          </div>
-                          {step === 2 && (
-                            <span className="text-[9px] font-extrabold text-[#F8BE40] leading-none">Cadeau</span>
-                          )}
-                          {step === 5 && (
-                            <span className="text-[9px] font-extrabold text-[#F8BE40] leading-none">-5%</span>
-                          )}
-                          {step === 10 && (
-                            <span className="text-[9px] font-extrabold text-[#F8BE40] leading-none">Liv. offerte</span>
-                          )}
+                  <div className="flex justify-center">
+                    <div className="w-full max-w-md rounded-3xl p-6 sm:p-7 relative overflow-hidden shadow-2xl bg-gradient-to-br from-[#2B1204] via-[#1F1008] to-[#110804] text-white border border-[#F8BE40]/35 flex flex-col justify-between">
+                      <div className="absolute -right-20 -top-20 w-56 h-56 bg-[#F8BE40]/20 rounded-full blur-3xl pointer-events-none" />
+
+                      <div className="flex justify-between items-center relative z-10">
+                        <div>
+                          <p className="text-[11px] uppercase tracking-widest text-[#F8BE40] font-bold">
+                            Carte Fidélité
+                          </p>
+                          <h3 className="text-base sm:text-lg font-black text-white tracking-tight">
+                            Les Douceurs de Lê-Ci
+                          </h3>
                         </div>
-                      );
-                    })}
-                  </div>
+                        <div className="w-9 h-9 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#F8BE40]">
+                          <Crown size={18} />
+                        </div>
+                      </div>
 
-                  <div className="relative z-10 flex justify-between items-end pt-3 border-t border-white/10">
-                    <div>
-                      <p className="text-sm font-bold text-white tracking-wide uppercase">{member.name}</p>
-                      <p className="text-xs text-gray-400 font-mono">📱 +226 {member.phone}</p>
-                    </div>
-                    <div className="w-8 h-8 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center text-[#D4AF37]">
-                      <Crown size={16} />
+                      <div className="relative z-10 my-6 py-4 px-5 rounded-2xl bg-white/5 border border-white/10">
+                        <span className="text-[11px] uppercase tracking-wider text-gray-300 font-semibold block">
+                          Votre solde disponible
+                        </span>
+                        <div className="flex items-baseline gap-2.5 mt-1">
+                          <span className="text-3xl sm:text-4xl font-black text-[#F8BE40] tabular-nums">
+                            {(member.points || 0).toLocaleString('fr-FR')}
+                          </span>
+                          <span className="text-sm font-bold text-white">points</span>
+                        </div>
+                        <p className="text-xs text-emerald-300 font-semibold mt-1">
+                          Valeur indicative : {cashValue.toLocaleString('fr-FR')} FCFA
+                        </p>
+                        <p className="text-[11px] text-gray-300 mt-2 pt-2 border-t border-white/10">
+                          {earnRuleLabel}
+                        </p>
+                      </div>
+
+                      <div className="relative z-10 flex justify-between items-end pt-2 border-t border-white/10">
+                        <div>
+                          <p className="text-sm font-bold text-white tracking-wide uppercase">{member.name}</p>
+                          <p className="text-xs text-gray-400 font-mono">📱 +226 {member.phone}</p>
+                        </div>
+                        <span className="text-[11px] text-gray-300 font-semibold">
+                          {member.orders_count || 0} commande{(member.orders_count || 0) > 1 ? 's' : ''}
+                        </span>
+                      </div>
                     </div>
                   </div>
                 </div>
-              </div>
-            </div>
+              );
+            })()}
 
             {/* Onglets de l'Espace Client Unifié */}
             <div className="flex flex-wrap gap-2 bg-white p-2 rounded-2xl border border-gray-100 shadow-sm">
@@ -811,238 +789,300 @@ export function Loyalty() {
             )}
 
             {activeTab === 'loyalty' && (() => {
-              const pointValue = Math.max(1, Number(settings?.point_value_fcfa ?? member.settings?.point_value_fcfa ?? 1));
-              const cashAvailable = (member.points || 0) * pointValue;
-              return (
-            <>
-              {/* Cagnotte Points Cash (10 000 F = 100 pts = 100 F utilisables dans l'app) */}
-              <div className="bg-white p-7 rounded-3xl shadow-sm border border-[#F6C58E]/60">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-gray-100">
-                  <div>
-                    <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
-                      <Sparkles className="text-[#D4AF37]" size={20} />
-                      <span>Ma Cagnotte Points Cash</span>
-                    </h3>
-                    <p className="text-xs text-gray-600 mt-1">
-                      Pour <strong>10 000 FCFA</strong> dépensés = <strong>100 points</strong> gagnés = <strong>100 FCFA</strong> de réduction utilisables directement dans votre panier sur l’application.
-                    </p>
-                  </div>
-                  <div className="p-4 rounded-2xl bg-gradient-to-br from-[#2B1204] to-[#4A220B] text-white shrink-0 text-center min-w-[170px]">
-                    <span className="text-[11px] uppercase tracking-wider text-[#F8BE40] font-bold block">
-                      Solde disponible
-                    </span>
-                    <span className="text-2xl font-black block mt-0.5">
-                      {(member.points || 0).toLocaleString('fr-FR')} pts
-                    </span>
-                    <span className="text-xs font-extrabold text-emerald-300 block">
-                      = {cashAvailable.toLocaleString('fr-FR')} FCFA dans l’app
-                    </span>
-                  </div>
-                </div>
+              const effSettings = settings || member.settings;
+              const isProgramEnabled = effSettings ? Boolean(effSettings.enabled) : true;
+              const pointValue = Math.max(1, Number(effSettings?.point_value_fcfa ?? 1));
+              const currentPoints = Number(member.points || 0);
+              const cashAvailable = currentPoints * pointValue;
+              const accessibleRewards = rewards.filter((r) => currentPoints >= Number(r.points_cost || 0));
+              const lockedRewards = rewards.filter((r) => currentPoints < Number(r.points_cost || 0));
 
-                {member.history && member.history.length > 0 && (
-                  <div className="mt-4 space-y-2">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
-                      Derniers mouvements de points
-                    </p>
-                    <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
-                      {member.history.slice(0, 8).map((h: any) => {
-                        const pts = Number(h.points || 0);
-                        return (
+              const handleClaimReward = async (reward: LoyaltyReward) => {
+                if (!isProgramEnabled) {
+                  setClaimBanner({ type: 'error', text: 'Le programme de fidélité est temporairement désactivé.' });
+                  return;
+                }
+                setClaimingRewardId(reward.id);
+                setClaimBanner(null);
+                try {
+                  const res = await claimLoyaltyReward(reward.id);
+                  confetti({ particleCount: 70, spread: 60, origin: { y: 0.6 } });
+                  setClaimBanner({
+                    type: 'success',
+                    text: `Bravo ! Récompense « ${res.rewardTitle} » obtenue. Votre code : ${res.code}`
+                  });
+                  const refreshed = await getLoyaltyMember(member.phone);
+                  if (refreshed) setMember(refreshed);
+                } catch (err: any) {
+                  setClaimBanner({
+                    type: 'error',
+                    text: err?.message || "Impossible d'échanger cette récompense pour le moment."
+                  });
+                } finally {
+                  setClaimingRewardId(null);
+                }
+              };
+
+              return (
+                <div className="space-y-6">
+                  {/* Bannière de retour après échange */}
+                  {claimBanner && (
+                    <div
+                      className={`p-4 rounded-2xl border text-xs font-bold flex items-center justify-between gap-3 ${
+                        claimBanner.type === 'success'
+                          ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                          : 'bg-rose-50 border-rose-300 text-rose-900'
+                      }`}
+                    >
+                      <span>{claimBanner.text}</span>
+                      <button
+                        type="button"
+                        onClick={() => setClaimBanner(null)}
+                        className="p-1 rounded-lg hover:bg-black/5 cursor-pointer"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Résumé Solde & Valeur indicative (§8) */}
+                  <div className="bg-white p-6 sm:p-7 rounded-3xl shadow-sm border border-[#F6C58E]/60">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div>
+                        <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+                          <Sparkles className="text-[#D4AF37]" size={20} />
+                          <span>Mes Points Fidélité</span>
+                        </h3>
+                        <p className="text-xs text-gray-600 mt-1">
+                          {effSettings?.earn_mode === 'order'
+                            ? `Vous gagnez ${effSettings.points_per_order ?? 10} points à chaque commande validée.`
+                            : `Vous gagnez ${effSettings?.points_per_unit ?? 1} point par tranche de ${Number(effSettings?.fcfa_per_point ?? 100).toLocaleString('fr-FR')} FCFA dépensés.`}{' '}
+                          <strong>1 point = {pointValue.toLocaleString('fr-FR')} FCFA</strong> de réduction dans votre panier ou contre une récompense ci-dessous.
+                        </p>
+                      </div>
+                      <div className="p-4 rounded-2xl bg-[#2B1204] text-white shrink-0 text-center min-w-[175px]">
+                        <span className="text-[11px] uppercase tracking-wider text-[#F8BE40] font-bold block">
+                          Solde disponible
+                        </span>
+                        <span className="text-2xl font-black block mt-0.5 tabular-nums">
+                          {currentPoints.toLocaleString('fr-FR')} pts
+                        </span>
+                        <span className="text-xs font-extrabold text-emerald-300 block">
+                          = {cashAvailable.toLocaleString('fr-FR')} FCFA
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-5 pt-4 border-t border-gray-100 text-xs">
+                      <div className="p-3 rounded-2xl bg-[#FAF8F5] border border-gray-100">
+                        <span className="text-[11px] text-gray-500 font-semibold block">Total gagné</span>
+                        <span className="text-sm font-black text-emerald-700 tabular-nums">
+                          +{(member.total_earned || 0).toLocaleString('fr-FR')} pts
+                        </span>
+                      </div>
+                      <div className="p-3 rounded-2xl bg-[#FAF8F5] border border-gray-100">
+                        <span className="text-[11px] text-gray-500 font-semibold block">Total dépensé</span>
+                        <span className="text-sm font-black text-gray-900 tabular-nums">
+                          -{(member.total_spent_points || 0).toLocaleString('fr-FR')} pts
+                        </span>
+                      </div>
+                      <div className="p-3 rounded-2xl bg-[#FAF8F5] border border-gray-100 col-span-2 sm:col-span-1">
+                        <span className="text-[11px] text-gray-500 font-semibold block">Commandes validées</span>
+                        <span className="text-sm font-black text-gray-900 tabular-nums">
+                          {member.orders_count || 0}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Catalogue des Récompenses (§8 : accessibles vs points manquants) */}
+                  <div className="bg-white p-6 sm:p-7 rounded-3xl shadow-sm border border-gray-100 space-y-5">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div>
+                        <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+                          <Gift className="text-[#D4AF37]" size={20} />
+                          <span>Catalogue des Récompenses</span>
+                        </h3>
+                        <p className="text-xs text-gray-500 mt-0.5">
+                          Échangez vos points contre des réductions ou des douceurs offertes.
+                        </p>
+                      </div>
+                      <span className="text-xs font-bold text-[#2B1204] px-3 py-1 rounded-full bg-amber-50 border border-[#F8BE40]">
+                        {accessibleRewards.length} accessible{accessibleRewards.length > 1 ? 's' : ''}
+                      </span>
+                    </div>
+
+                    {rewards.length === 0 ? (
+                      <p className="text-xs text-gray-500 py-4 text-center">
+                        Aucune récompense disponible pour le moment. Vous pouvez utiliser vos points directement dans votre panier !
+                      </p>
+                    ) : (
+                      <div className="space-y-5">
+                        {/* Récompenses accessibles dès maintenant */}
+                        {accessibleRewards.length > 0 && (
+                          <div className="space-y-2.5">
+                            <p className="text-xs font-extrabold uppercase tracking-wider text-emerald-700">
+                              Accessibles dès maintenant
+                            </p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              {accessibleRewards.map((r) => (
+                                <div
+                                  key={r.id}
+                                  className="p-4 rounded-2xl bg-[#FDFBF7] border-2 border-[#F8BE40]/70 flex flex-col justify-between gap-3"
+                                >
+                                  <div>
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-[#2B1204]">
+                                        {r.reward_type === 'discount' ? 'Réduction' : 'Produit offert'}
+                                      </span>
+                                      <span className="text-xs font-black text-[#2B1204] tabular-nums">
+                                        {Number(r.points_cost).toLocaleString('fr-FR')} pts
+                                      </span>
+                                    </div>
+                                    <h4 className="font-extrabold text-sm text-gray-900 mt-2">{r.title}</h4>
+                                    {r.description && (
+                                      <p className="text-xs text-gray-600 mt-1">{r.description}</p>
+                                    )}
+                                  </div>
+                                  <button
+                                    type="button"
+                                    disabled={!isProgramEnabled || claimingRewardId === r.id}
+                                    onClick={() => handleClaimReward(r)}
+                                    className="w-full py-2.5 px-4 rounded-xl bg-[#F8BE40] hover:bg-[#e5ac2e] text-black font-bold text-xs transition cursor-pointer disabled:opacity-50"
+                                  >
+                                    {claimingRewardId === r.id
+                                      ? 'Échange en cours...'
+                                      : `Échanger (${Number(r.points_cost).toLocaleString('fr-FR')} pts)`}
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Récompenses pas encore accessibles + points manquants */}
+                        {lockedRewards.length > 0 && (
+                          <div className="space-y-2.5">
+                            <p className="text-xs font-extrabold uppercase tracking-wider text-gray-500">
+                              Bientôt accessibles
+                            </p>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                              {lockedRewards.map((r) => {
+                                const cost = Math.max(1, Number(r.points_cost || 1));
+                                const missing = Math.max(0, cost - currentPoints);
+                                const pct = Math.min(100, Math.round((currentPoints / cost) * 100));
+                                return (
+                                  <div
+                                    key={r.id}
+                                    className="p-4 rounded-2xl bg-[#FAF8F5] border border-gray-200 flex flex-col justify-between gap-3 opacity-90"
+                                  >
+                                    <div>
+                                      <div className="flex items-center justify-between gap-2">
+                                        <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-gray-200 text-gray-700">
+                                          {r.reward_type === 'discount' ? 'Réduction' : 'Produit offert'}
+                                        </span>
+                                        <span className="text-xs font-extrabold text-gray-700 tabular-nums">
+                                          {cost.toLocaleString('fr-FR')} pts
+                                        </span>
+                                      </div>
+                                      <h4 className="font-bold text-sm text-gray-900 mt-2">{r.title}</h4>
+                                      {r.description && (
+                                        <p className="text-xs text-gray-500 mt-1">{r.description}</p>
+                                      )}
+                                    </div>
+                                    <div className="space-y-1.5">
+                                      <div className="h-1.5 w-full rounded-full bg-gray-200 overflow-hidden">
+                                        <div
+                                          className="h-full bg-[#F8BE40] rounded-full transition-all"
+                                          style={{ width: `${pct}%` }}
+                                        />
+                                      </div>
+                                      <p className="text-[11px] font-semibold text-gray-600">
+                                        Il vous manque <strong>{missing.toLocaleString('fr-FR')} pts</strong>
+                                      </p>
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Mes codes récompenses échangés */}
+                  {member.coupons && member.coupons.length > 0 && (
+                    <div className="bg-white p-6 sm:p-7 rounded-3xl shadow-sm border border-gray-100 space-y-3">
+                      <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
+                        <Ticket className="text-[#D4AF37]" size={18} />
+                        <span>Mes Récompenses Obtenues ({member.coupons.length})</span>
+                      </h3>
+                      <div className="space-y-2">
+                        {member.coupons.map((c) => (
                           <div
-                            key={h.id}
-                            className="flex items-center justify-between gap-3 px-3 py-2 rounded-xl bg-[#FAF8F5] border border-gray-100 text-xs"
+                            key={c.id}
+                            className="p-3.5 rounded-2xl bg-[#FAF8F5] border border-gray-100 flex items-center justify-between gap-3 text-xs"
                           >
                             <div className="min-w-0">
-                              <p className="font-semibold text-gray-800 truncate">{h.description}</p>
-                              <p className="text-[10px] text-gray-400">{formatFrenchDateTime(h.created_at)}</p>
+                              <p className="font-bold text-gray-900 truncate">{c.reward_title}</p>
+                              <p className="text-[11px] text-gray-500 mt-0.5">
+                                Code à présenter : <strong className="font-mono text-[#2B1204]">{c.code}</strong> •{' '}
+                                {formatFrenchDate(c.created_at)}
+                              </p>
                             </div>
                             <span
-                              className={`font-black shrink-0 ${
-                                pts > 0 ? 'text-emerald-700' : pts < 0 ? 'text-[#C20A0A]' : 'text-gray-600'
+                              className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold shrink-0 ${
+                                c.status === 'USED'
+                                  ? 'bg-gray-200 text-gray-600'
+                                  : 'bg-emerald-100 text-emerald-800'
                               }`}
                             >
-                              {pts > 0 ? `+${pts}` : pts} pts
+                              {c.status === 'USED' ? 'Utilisé' : 'Disponible'}
                             </span>
                           </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Progression & Récompenses par nombre de commandes */}
-            <div className="space-y-4">
-                <div className="bg-white p-7 rounded-3xl shadow-sm border border-gray-100">
-                  <h3 className="text-lg font-bold text-gray-900 mb-3 flex items-center gap-2">
-                    <TrendingUp className="text-[#D4AF37]" size={20} />
-                    <span>Progression Fidélité ({cardCount} / 10)</span>
-                  </h3>
-
-                  {cycleProgress === 1 && (
-                    <div className="mb-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-[#F8BE40] text-[#2B1204] text-xs font-bold">
-                      <Gift size={15} className="text-[#C20A0A]" />
-                      <span>Votre prochaine commande (2ème commande) inclut un cadeau offert !</span>
-                    </div>
-                  )}
-                  {cycleProgress === 4 && (
-                    <div className="mb-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-[#F8BE40] text-[#2B1204] text-xs font-bold">
-                      <Gift size={15} className="text-[#C20A0A]" />
-                      <span>Votre prochaine commande (5ème commande) bénéficie de -5% automatiques !</span>
-                    </div>
-                  )}
-                  {cycleProgress === 9 && (
-                    <div className="mb-4 inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-[#F8BE40] text-[#2B1204] text-xs font-bold">
-                      <Gift size={15} className="text-[#C20A0A]" />
-                      <span>Votre prochaine commande (10ème commande) bénéficie de la livraison offerte !</span>
-                    </div>
-                  )}
-                  {cycleProgress === 0 && (
-                    <p className="text-xs text-gray-600 mb-4">
-                      Plus que <strong>2</strong> commandes pour recevoir <strong>un cadeau offert</strong> dès votre 2ème commande.
-                    </p>
-                  )}
-                  {cycleProgress >= 2 && cycleProgress < 4 && (
-                    <p className="text-xs text-gray-600 mb-4">
-                      Plus que <strong>{4 - cycleProgress}</strong> commande{4 - cycleProgress > 1 ? 's' : ''} pour débloquer <strong>-5%</strong> sur votre 5ème commande.
-                    </p>
-                  )}
-                  {cycleProgress >= 5 && cycleProgress < 9 && (
-                    <p className="text-xs text-gray-600 mb-4">
-                      Plus que <strong>{9 - cycleProgress}</strong> commande{9 - cycleProgress > 1 ? 's' : ''} pour débloquer <strong>la livraison offerte</strong> à votre 10ème commande.
-                    </p>
-                  )}
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
-                    <div className="p-3.5 rounded-2xl bg-[#FAF8F5] border border-gray-100 flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-full bg-[#F8BE40] text-[#2B1204] flex items-center justify-center shrink-0 font-black text-xs">
-                        2e
-                      </div>
-                      <div>
-                        <p className="text-xs font-extrabold text-gray-900">2ème commande</p>
-                        <p className="text-[11px] text-gray-600">Un cadeau surprise offert</p>
+                        ))}
                       </div>
                     </div>
-                    <div className="p-3.5 rounded-2xl bg-[#FAF8F5] border border-gray-100 flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-full bg-[#F8BE40] text-[#2B1204] flex items-center justify-center shrink-0 font-black text-xs">
-                        5e
-                      </div>
-                      <div>
-                        <p className="text-xs font-extrabold text-gray-900">5ème commande</p>
-                        <p className="text-[11px] text-gray-600">-5% sur votre commande</p>
-                      </div>
-                    </div>
-                    <div className="p-3.5 rounded-2xl bg-[#FAF8F5] border border-gray-100 flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-full bg-[#F8BE40] text-[#2B1204] flex items-center justify-center shrink-0 font-black text-xs">
-                        10e
-                      </div>
-                      <div>
-                        <p className="text-xs font-extrabold text-gray-900">10ème commande</p>
-                        <p className="text-[11px] text-gray-600">Livraison offerte</p>
-                      </div>
-                    </div>
-                  </div>
+                  )}
 
-                  <div className="grid grid-cols-2 gap-4 mt-4 pt-4 border-t border-gray-100">
-                    <div className="p-3 bg-[#FAF8F5] rounded-2xl border border-gray-100">
-                      <span className="text-[11px] text-gray-500 font-semibold block">Total Dépensé</span>
-                      <span className="text-base font-black text-gray-900">{member.total_spent.toLocaleString('fr-FR')} FCFA</span>
-                    </div>
-                    <div className="p-3 bg-[#FAF8F5] rounded-2xl border border-gray-100">
-                      <span className="text-[11px] text-gray-500 font-semibold block">Commandes Réglées</span>
-                      <span className="text-base font-black text-gray-900">{member.orders_count} commandes</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Historique des récompenses obtenues */}
-              {(() => {
-                const secondCount = Math.floor((member.orders_count + 8) / 10);
-                const fifthCount = Math.floor((member.orders_count + 5) / 10);
-                const tenthCount = Math.floor(member.orders_count / 10);
-                const rewardedOrders = myOrders.filter((ord) => {
-                  const notesStr = ord.notes || '';
-                  const itemsSum = (ord.items || []).reduce((acc: number, it: any) => {
-                    const p = Number(it.price ?? it.numericPrice ?? 0);
-                    const q = Math.max(1, Number(it.quantity || 1));
-                    return acc + (Number.isFinite(p) ? p * q : 0);
-                  }, 0);
-                  const hasCard = /Carte de v[œo]eux\s*\(\+200F\)/i.test(notesStr);
-                  const saved = Math.max(0, itemsSum + (hasCard ? 200 : 0) - Number(ord.totalAmount || 0));
-                  return saved > 0 || /Cadeau offert|Livraison offerte|Livraison -50%/i.test(notesStr);
-                });
-
-                if (secondCount === 0 && fifthCount === 0 && tenthCount === 0 && rewardedOrders.length === 0) {
-                  return null;
-                }
-
-                return (
-                  <div className="bg-white p-6 sm:p-7 rounded-3xl shadow-sm border border-gray-100 space-y-4">
+                  {/* Historique complet des points gagnés et dépensés (§8) */}
+                  <div className="bg-white p-6 sm:p-7 rounded-3xl shadow-sm border border-gray-100 space-y-3">
                     <h3 className="text-base font-bold text-gray-900 flex items-center gap-2">
-                      <Sparkles className="text-[#D4AF37]" size={18} />
-                      <span>Mes Récompenses Déjà Obtenues</span>
+                      <Clock className="text-[#D4AF37]" size={18} />
+                      <span>Historique de mes points</span>
                     </h3>
-
-                    <div className="flex flex-wrap gap-2">
-                      {secondCount > 0 && (
-                        <span className="px-3 py-1.5 rounded-full bg-amber-50 border border-[#F8BE40] text-[#2B1204] text-xs font-extrabold">
-                          🎁 Cadeau (2ème commande) obtenu {secondCount} fois
-                        </span>
-                      )}
-                      {fifthCount > 0 && (
-                        <span className="px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold">
-                          🎉 -5% (5ème commande) obtenu {fifthCount} fois
-                        </span>
-                      )}
-                      {tenthCount > 0 && (
-                        <span className="px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-extrabold">
-                          🚚 Livraison offerte (10ème commande) obtenue {tenthCount} fois
-                        </span>
-                      )}
-                    </div>
-
-                    {rewardedOrders.length > 0 && (
-                      <div className="space-y-2 pt-2">
-                        {rewardedOrders.map((ord) => {
-                          const notesStr = ord.notes || '';
-                          const itemsSum = (ord.items || []).reduce((acc: number, it: any) => {
-                            const p = Number(it.price ?? it.numericPrice ?? 0);
-                            const q = Math.max(1, Number(it.quantity || 1));
-                            return acc + (Number.isFinite(p) ? p * q : 0);
-                          }, 0);
-                          const hasCard = /Carte de v[œo]eux\s*\(\+200F\)/i.test(notesStr);
-                          const saved = Math.max(0, itemsSum + (hasCard ? 200 : 0) - Number(ord.totalAmount || 0));
-                          const hasGift = /Cadeau offert/i.test(notesStr);
-                          const hasFreeDeliv = /Livraison offerte|Livraison -50%/i.test(notesStr);
+                    {!member.history || member.history.length === 0 ? (
+                      <p className="text-xs text-gray-500 py-2">
+                        Aucune opération de points enregistrée pour l'instant.
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5 max-h-72 overflow-y-auto pr-1">
+                        {member.history.map((h) => {
+                          const pts = Number(h.points || 0);
                           return (
                             <div
-                              key={ord.id}
-                              className="p-3 rounded-2xl bg-[#FAF8F5] border border-gray-100 flex items-center justify-between gap-3 text-xs"
+                              key={h.id}
+                              className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl bg-[#FAF8F5] border border-gray-100 text-xs"
                             >
-                              <div>
-                                <p className="font-bold text-gray-900">
-                                  Commande {ord.codeReference || ord.id}
-                                </p>
-                                <p className="text-[11px] text-gray-500">
-                                  {formatFrenchDate(ord.createdAt)}
-                                </p>
+                              <div className="min-w-0">
+                                <p className="font-semibold text-gray-800">{h.description}</p>
+                                <p className="text-[10px] text-gray-400">{formatFrenchDateTime(h.created_at)}</p>
                               </div>
-                              <div className="text-right font-extrabold text-emerald-700">
-                                {hasGift && <div className="text-[#2B1204]">🎁 Cadeau offert</div>}
-                                {saved > 0 && <div>-{saved.toLocaleString('fr-FR')} FCFA</div>}
-                                {hasFreeDeliv && <div className="text-emerald-700">Livraison offerte</div>}
-                              </div>
+                              <span
+                                className={`font-black shrink-0 tabular-nums ${
+                                  pts > 0 ? 'text-emerald-700' : pts < 0 ? 'text-[#C20A0A]' : 'text-gray-600'
+                                }`}
+                              >
+                                {pts > 0 ? `+${pts}` : pts} pts
+                              </span>
                             </div>
                           );
                         })}
                       </div>
                     )}
                   </div>
-                );
-              })()}
-            </>
+                </div>
               );
             })()}
 

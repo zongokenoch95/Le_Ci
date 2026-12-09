@@ -321,7 +321,10 @@ export async function deliverOrder(id: string): Promise<{ success: boolean; orde
 export interface LoyaltySettings {
   id: number;
   enabled: number | boolean;
+  earn_mode?: 'amount' | 'order';
+  points_per_unit?: number;
   fcfa_per_point: number;
+  points_per_order?: number;
   point_value_fcfa: number;
   min_points_to_redeem: number;
   welcome_bonus_points: number;
@@ -332,6 +335,33 @@ export interface LoyaltySettings {
   updated_at?: string;
 }
 
+export interface LoyaltyReward {
+  id: number;
+  title: string;
+  description?: string;
+  points_cost: number;
+  reward_type: 'discount' | 'product';
+  discount_fcfa?: number;
+  category?: string;
+  image?: string;
+  is_active: number | boolean;
+  created_at?: string;
+}
+
+export interface LoyaltyCoupon {
+  id: number;
+  code: string;
+  reward_id: number;
+  reward_title: string;
+  phone: string;
+  member_name?: string;
+  points_spent: number;
+  status: 'ACTIVE' | 'USED';
+  created_at: string;
+  used_at?: string | null;
+  validated_by?: string | null;
+}
+
 export interface LoyaltyMember {
   phone: string;
   name: string;
@@ -339,6 +369,10 @@ export interface LoyaltyMember {
   tier: 'BRONZE' | 'SILVER' | 'GOLD';
   total_spent: number;
   orders_count: number;
+  total_earned?: number;
+  total_spent_points?: number;
+  rewards_used_count?: number;
+  coupons?: LoyaltyCoupon[];
   has_pin?: boolean;
   default_address?: string;
   created_at: string;
@@ -347,12 +381,112 @@ export interface LoyaltyMember {
     id: number;
     phone: string;
     order_id?: string;
-    type: 'EARN' | 'REDEEM' | 'BONUS' | 'MANUAL_ADJUST';
+    type: 'EARN' | 'REDEEM' | 'BONUS' | 'MANUAL_ADJUST' | 'STAMP' | 'REFUND';
     points: number;
     description: string;
     created_at: string;
   }>;
   settings?: LoyaltySettings;
+}
+
+export async function getLoyaltyRewards(): Promise<LoyaltyReward[]> {
+  const res = await fetch(`${API_BASE}/loyalty/rewards`);
+  if (!res.ok) throw new Error('Erreur lecture catalogue récompenses');
+  return res.json();
+}
+
+export async function getAdminLoyaltyRewards(): Promise<LoyaltyReward[]> {
+  const res = await fetch(`${API_BASE}/admin/loyalty/rewards`, { headers: authHeaders() });
+  if (!res.ok) throw new Error('Erreur lecture récompenses admin');
+  return res.json();
+}
+
+export async function createLoyaltyReward(data: {
+  title: string;
+  description?: string;
+  points_cost: number;
+  reward_type: 'discount' | 'product';
+  discount_fcfa?: number;
+  is_active?: boolean;
+}): Promise<{ success: boolean; reward: LoyaltyReward }> {
+  const res = await fetch(`${API_BASE}/admin/loyalty/rewards`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify(data)
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(payload.error || 'Erreur création récompense');
+  return payload;
+}
+
+export async function updateLoyaltyReward(
+  id: number,
+  data: Partial<{
+    title: string;
+    description: string;
+    points_cost: number;
+    reward_type: 'discount' | 'product';
+    discount_fcfa: number;
+    is_active: boolean | number;
+  }>
+): Promise<{ success: boolean; reward: LoyaltyReward }> {
+  const res = await fetch(`${API_BASE}/admin/loyalty/rewards/${id}`, {
+    method: 'PUT',
+    headers: authHeaders(),
+    body: JSON.stringify(data)
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(payload.error || 'Erreur mise à jour récompense');
+  return payload;
+}
+
+export async function deleteLoyaltyReward(id: number): Promise<{ success: boolean }> {
+  const res = await fetch(`${API_BASE}/admin/loyalty/rewards/${id}`, {
+    method: 'DELETE',
+    headers: authHeaders()
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(payload.error || 'Erreur suppression récompense');
+  return payload;
+}
+
+export async function claimLoyaltyReward(rewardId: number): Promise<{
+  success: boolean;
+  code: string;
+  rewardTitle: string;
+  rewardType: string;
+  discountFcfa: number;
+  pointsSpent: number;
+  remainingPoints: number;
+}> {
+  const res = await fetch(`${API_BASE}/loyalty/rewards/${rewardId}/claim`, {
+    method: 'POST',
+    headers: customerAuthHeaders()
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(payload.error || "Impossible d'échanger cette récompense");
+  return payload;
+}
+
+export async function getAdminLoyaltyCoupons(): Promise<LoyaltyCoupon[]> {
+  const res = await fetch(`${API_BASE}/admin/loyalty/coupons`, { headers: authHeaders() });
+  if (!res.ok) throw new Error('Erreur lecture récompenses échangées');
+  return res.json();
+}
+
+export async function validateAdminLoyaltyCoupon(code: string): Promise<{
+  success: boolean;
+  message: string;
+  coupon: LoyaltyCoupon;
+}> {
+  const res = await fetch(`${API_BASE}/admin/loyalty/coupons/validate`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({ code })
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(payload.error || 'Code récompense invalide');
+  return payload;
 }
 
 export async function getLoyaltySettings(): Promise<LoyaltySettings> {
@@ -398,6 +532,17 @@ export async function addLoyaltyOrderStamp(data: {
   });
   const payload = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(payload.error || 'Erreur ajout commande fidélité');
+  return payload;
+}
+
+export async function resetLoyaltyMemberPin(phone: string): Promise<{ success: boolean; member: LoyaltyMember }> {
+  const res = await fetch(`${API_BASE}/admin/loyalty/reset-pin`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: JSON.stringify({ phone })
+  });
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(payload.error || 'Erreur réinitialisation du code de sécurité');
   return payload;
 }
 
@@ -1072,6 +1217,22 @@ export async function createAdminUser(data: {
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.error || 'Erreur lors de la création du compte');
+  }
+  return res.json();
+}
+
+export async function updateAdminUser(
+  id: number,
+  data: { name: string; email: string; role: 'gerant' | 'employe'; password?: string }
+): Promise<{ success: boolean; user: AdminUser }> {
+  const res = await fetch(`${API_BASE}/admin/users/${id}`, {
+    method: 'PUT',
+    headers: authHeaders(),
+    body: JSON.stringify(data)
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Erreur lors de la modification du profil');
   }
   return res.json();
 }

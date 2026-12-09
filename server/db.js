@@ -174,6 +174,11 @@ export async function initDb() {
   // Autoriser l'utilisation des points dès 1 point (= 1 FCFA) sur les bases déjà initialisées
   await run(`UPDATE loyalty_settings SET min_points_to_redeem = 1 WHERE id = 1 AND min_points_to_redeem = 50`);
 
+  // Colonnes Niveau 1 (Mode A montant dépensé / Mode B par commande + valeur du point)
+  await run(`ALTER TABLE loyalty_settings ADD COLUMN IF NOT EXISTS earn_mode TEXT DEFAULT 'amount'`);
+  await run(`ALTER TABLE loyalty_settings ADD COLUMN IF NOT EXISTS points_per_unit INTEGER DEFAULT 1`);
+  await run(`ALTER TABLE loyalty_settings ADD COLUMN IF NOT EXISTS points_per_order INTEGER DEFAULT 10`);
+
   // Membres du programme de fidélité
   await run(`
     CREATE TABLE IF NOT EXISTS loyalty_members (
@@ -289,12 +294,16 @@ export async function initDb() {
       title TEXT NOT NULL,
       description TEXT,
       points_cost INTEGER NOT NULL,
+      reward_type TEXT DEFAULT 'product',
+      discount_fcfa INTEGER DEFAULT 0,
       category TEXT DEFAULT 'Pâtisserie',
       image TEXT,
       is_active INTEGER DEFAULT 1,
       created_at TIMESTAMPTZ NOT NULL
     )
   `);
+  await run(`ALTER TABLE loyalty_rewards ADD COLUMN IF NOT EXISTS reward_type TEXT DEFAULT 'product'`);
+  await run(`ALTER TABLE loyalty_rewards ADD COLUMN IF NOT EXISTS discount_fcfa INTEGER DEFAULT 0`);
 
   await run(`
     CREATE TABLE IF NOT EXISTS loyalty_coupons (
@@ -1372,26 +1381,46 @@ export async function reconcilePaymentWebhook({
 
 export async function getLoyaltySettings() {
   const settings = await get('SELECT * FROM loyalty_settings WHERE id = 1');
-  return settings || {
-    id: 1,
-    enabled: 1,
-    fcfa_per_point: 100,
-    point_value_fcfa: 1,
-    min_points_to_redeem: 1,
-    welcome_bonus_points: 50,
-    silver_min_points: 500,
-    silver_discount_percent: 5,
-    gold_min_points: 1500,
-    gold_discount_percent: 10
+  if (!settings) {
+    return {
+      id: 1,
+      enabled: 1,
+      earn_mode: 'amount',
+      points_per_unit: 1,
+      fcfa_per_point: 100,
+      points_per_order: 10,
+      point_value_fcfa: 1,
+      min_points_to_redeem: 1,
+      welcome_bonus_points: 50,
+      silver_min_points: 500,
+      silver_discount_percent: 5,
+      gold_min_points: 1500,
+      gold_discount_percent: 10
+    };
+  }
+  return {
+    ...settings,
+    earn_mode: settings.earn_mode === 'order' ? 'order' : 'amount',
+    points_per_unit: Math.max(1, Number(settings.points_per_unit) || 1),
+    fcfa_per_point: Math.max(1, Number(settings.fcfa_per_point) || 100),
+    points_per_order: Math.max(1, Number(settings.points_per_order) || 10),
+    point_value_fcfa: Math.max(1, Number(settings.point_value_fcfa) || 1),
+    min_points_to_redeem: Math.max(1, Number(settings.min_points_to_redeem) || 1),
+    welcome_bonus_points: Math.max(0, Number(settings.welcome_bonus_points ?? 50))
   };
 }
 
 export async function updateLoyaltySettings(data) {
   const now = new Date().toISOString();
+  const current = await getLoyaltySettings();
+  const nextEarnMode = data.earn_mode === 'order' ? 'order' : (data.earn_mode === 'amount' ? 'amount' : current.earn_mode);
   await run(`
     UPDATE loyalty_settings SET
       enabled = ?,
+      earn_mode = ?,
+      points_per_unit = ?,
       fcfa_per_point = ?,
+      points_per_order = ?,
       point_value_fcfa = ?,
       min_points_to_redeem = ?,
       welcome_bonus_points = ?,
@@ -1402,15 +1431,18 @@ export async function updateLoyaltySettings(data) {
       updated_at = ?
     WHERE id = 1
   `, [
-    data.enabled ? 1 : 0,
-    Number(data.fcfa_per_point) || 100,
-    Number(data.point_value_fcfa) || 1,
-    Math.max(1, Number(data.min_points_to_redeem) || 1),
-    Number(data.welcome_bonus_points) || 50,
-    Number(data.silver_min_points) || 500,
-    Number(data.silver_discount_percent) || 5,
-    Number(data.gold_min_points) || 1500,
-    Number(data.gold_discount_percent) || 10,
+    data.enabled !== undefined ? (data.enabled ? 1 : 0) : current.enabled,
+    nextEarnMode,
+    Math.max(1, Number(data.points_per_unit ?? current.points_per_unit) || 1),
+    Math.max(1, Number(data.fcfa_per_point ?? current.fcfa_per_point) || 100),
+    Math.max(1, Number(data.points_per_order ?? current.points_per_order) || 10),
+    Math.max(1, Number(data.point_value_fcfa ?? current.point_value_fcfa) || 1),
+    Math.max(1, Number(data.min_points_to_redeem ?? current.min_points_to_redeem) || 1),
+    Math.max(0, Number(data.welcome_bonus_points ?? current.welcome_bonus_points ?? 0)),
+    Number(data.silver_min_points ?? current.silver_min_points) || 500,
+    Number(data.silver_discount_percent ?? current.silver_discount_percent) || 5,
+    Number(data.gold_min_points ?? current.gold_min_points) || 1500,
+    Number(data.gold_discount_percent ?? current.gold_discount_percent) || 10,
     now
   ]);
 
@@ -1432,7 +1464,21 @@ export async function getLoyaltyMember(rawPhone) {
   if (!member) return null;
 
   const history = await all(
-    'SELECT * FROM loyalty_history WHERE phone = ? ORDER BY created_at DESC LIMIT 20',
+    'SELECT * FROM loyalty_history WHERE phone = ? ORDER BY created_at DESC LIMIT 50',
+    [cleanPhone]
+  );
+
+  const statsRow = await get(
+    `SELECT
+       COALESCE(SUM(CASE WHEN points > 0 THEN points ELSE 0 END), 0) AS total_earned,
+       COALESCE(SUM(CASE WHEN points < 0 THEN ABS(points) ELSE 0 END), 0) AS total_spent_points
+     FROM loyalty_history
+     WHERE phone = ?`,
+    [cleanPhone]
+  );
+
+  const coupons = await all(
+    'SELECT * FROM loyalty_coupons WHERE phone = ? ORDER BY created_at DESC LIMIT 30',
     [cleanPhone]
   );
 
@@ -1442,6 +1488,10 @@ export async function getLoyaltyMember(rawPhone) {
   return {
     ...safeMember,
     has_pin: Boolean(pin_hash),
+    total_earned: Number(statsRow?.total_earned || 0),
+    total_spent_points: Number(statsRow?.total_spent_points || 0),
+    rewards_used_count: (coupons || []).length,
+    coupons: coupons || [],
     history: history || [],
     settings
   };
@@ -1570,6 +1620,22 @@ export async function updateLoyaltyProfile(rawPhone, { name, defaultAddress, cur
   return getLoyaltyMember(cleanPhone);
 }
 
+export async function resetLoyaltyMemberPin(rawPhone) {
+  const cleanPhone = normalizeBurkinaPhone(rawPhone);
+  if (!cleanPhone) throw new Error('Numéro de téléphone invalide');
+
+  const raw = await get('SELECT phone, name FROM loyalty_members WHERE phone = ?', [cleanPhone]);
+  if (!raw) throw new Error('Membre fidélité introuvable');
+
+  const now = new Date().toISOString();
+  await run(
+    'UPDATE loyalty_members SET pin_hash = NULL, updated_at = ? WHERE phone = ?',
+    [now, cleanPhone]
+  );
+
+  return getLoyaltyMember(cleanPhone);
+}
+
 export async function getCustomerOrders(rawPhone) {
   const cleanPhone = normalizeBurkinaPhone(rawPhone);
   if (!cleanPhone) return [];
@@ -1612,8 +1678,39 @@ export async function getCustomerOrders(rawPhone) {
 }
 
 export async function getAllLoyaltyMembers() {
-  const members = await all('SELECT * FROM loyalty_members ORDER BY orders_count DESC, total_spent DESC');
-  return members || [];
+  const members = await all(`
+    SELECT
+      m.phone,
+      m.name,
+      m.points,
+      m.tier,
+      m.total_spent,
+      m.orders_count,
+      m.default_address,
+      m.created_at,
+      m.updated_at,
+      COALESCE((SELECT SUM(h.points) FROM loyalty_history h WHERE h.phone = m.phone AND h.points > 0), 0) AS total_earned,
+      COALESCE((SELECT SUM(ABS(h.points)) FROM loyalty_history h WHERE h.phone = m.phone AND h.points < 0), 0) AS total_spent_points,
+      COALESCE((SELECT COUNT(*) FROM loyalty_coupons c WHERE c.phone = m.phone), 0) AS rewards_used_count
+    FROM loyalty_members m
+    ORDER BY m.points DESC, m.orders_count DESC, m.total_spent DESC
+  `);
+  return (members || []).map((m) => ({
+    ...m,
+    total_earned: Number(m.total_earned || 0),
+    total_spent_points: Number(m.total_spent_points || 0),
+    rewards_used_count: Number(m.rewards_used_count || 0)
+  }));
+}
+
+function computeEarnedPoints(amountFcfa, settings) {
+  if (!settings || !settings.enabled) return 0;
+  if (settings.earn_mode === 'order') {
+    return Math.max(0, Number(settings.points_per_order) || 10);
+  }
+  const unitAmount = Math.max(1, Number(settings.fcfa_per_point) || 100);
+  const ptsPerUnit = Math.max(1, Number(settings.points_per_unit) || 1);
+  return Math.floor(Math.max(0, Number(amountFcfa) || 0) / unitAmount) * ptsPerUnit;
 }
 
 export async function creditLoyaltyOrderStamp({ phone, amountFcfa = 0, reason = 'Commande directe (WhatsApp / Boutique)' }) {
@@ -1626,9 +1723,12 @@ export async function creditLoyaltyOrderStamp({ phone, amountFcfa = 0, reason = 
     throw new Error('Membre fidélité introuvable.');
   }
   const settings = await getLoyaltySettings();
+  if (!settings.enabled) {
+    throw new Error('Le programme de fidélité est actuellement désactivé.');
+  }
   const now = new Date().toISOString();
   const safeAmount = Math.max(0, Math.round(Number(amountFcfa) || 0));
-  const pointsEarned = Math.floor(safeAmount / (settings.fcfa_per_point || 100));
+  const pointsEarned = computeEarnedPoints(safeAmount, settings);
   const newPoints = (existing.points || 0) + pointsEarned;
   const newTier = calculateTier(newPoints, settings);
   await run(
@@ -1702,7 +1802,7 @@ export async function creditOrderPoints(order) {
 
   const now = new Date().toISOString();
   const amount = Number(order.montantTotal || order.montant_total) || 0;
-  const pointsEarned = Math.floor(amount / (settings.fcfa_per_point || 100));
+  const pointsEarned = computeEarnedPoints(amount, settings);
 
   const newPoints = member.points + pointsEarned;
   const newTotalSpent = member.total_spent + amount;
@@ -1745,6 +1845,9 @@ export async function redeemPoints({ phone, pointsToRedeem, orderId }) {
   if (!member) throw new Error('Membre non trouvé');
 
   const settings = await getLoyaltySettings();
+  if (!settings.enabled) {
+    throw new Error('Le programme de fidélité est temporairement désactivé.');
+  }
   const minToRedeem = Math.max(1, Number(settings.min_points_to_redeem || 1));
   if (pointsToRedeem < minToRedeem) {
     throw new Error(`Seuil minimal d'utilisation : ${minToRedeem} point(s)`);
@@ -1898,34 +2001,77 @@ export async function deleteEmployee(id) {
 // RÉCOMPENSES & COUPONS DE FIDÉLITÉ (fidelity.md)
 // ==========================================
 
-export async function getLoyaltyRewards() {
-  return await all('SELECT * FROM loyalty_rewards WHERE is_active = 1 ORDER BY points_cost ASC');
+export async function getLoyaltyRewards({ includeInactive = false } = {}) {
+  if (includeInactive) {
+    return await all('SELECT * FROM loyalty_rewards ORDER BY is_active DESC, points_cost ASC, id DESC');
+  }
+  return await all('SELECT * FROM loyalty_rewards WHERE is_active = 1 ORDER BY points_cost ASC, id DESC');
 }
 
-export async function createLoyaltyReward({ title, description, points_cost, category, image }) {
-  if (!title || !points_cost) throw new Error('Titre et coût en points obligatoires');
+export async function createLoyaltyReward({ title, description, points_cost, reward_type, discount_fcfa, category, image, is_active = 1 }) {
+  if (!title || !points_cost) throw new Error('Nom et nombre de points obligatoires');
+  const cleanType = reward_type === 'discount' ? 'discount' : 'product';
+  const cleanCost = Math.max(1, Math.round(Number(points_cost) || 0));
+  const cleanDiscount = cleanType === 'discount' ? Math.max(0, Math.round(Number(discount_fcfa) || 0)) : 0;
   const now = new Date().toISOString();
   const res = await run(`
-    INSERT INTO loyalty_rewards (title, description, points_cost, category, image, is_active, created_at)
-    VALUES (?, ?, ?, ?, ?, 1, ?)
+    INSERT INTO loyalty_rewards (title, description, points_cost, reward_type, discount_fcfa, category, image, is_active, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     RETURNING id
-  `, [title, description || '', Number(points_cost), category || 'Général', image || '', now]);
+  `, [
+    String(title).trim(),
+    String(description || '').trim(),
+    cleanCost,
+    cleanType,
+    cleanDiscount,
+    category || (cleanType === 'discount' ? 'Réduction' : 'Produit'),
+    image || '',
+    is_active ? 1 : 0,
+    now
+  ]);
 
-  return { id: res.lastID, title, points_cost: Number(points_cost) };
+  return get('SELECT * FROM loyalty_rewards WHERE id = ?', [res.lastID]);
+}
+
+export async function updateLoyaltyReward(id, data) {
+  const existing = await get('SELECT * FROM loyalty_rewards WHERE id = ?', [id]);
+  if (!existing) throw new Error('Récompense introuvable');
+
+  const nextTitle = data.title !== undefined ? String(data.title).trim() : existing.title;
+  const nextDesc = data.description !== undefined ? String(data.description).trim() : (existing.description || '');
+  const nextCost = data.points_cost !== undefined ? Math.max(1, Math.round(Number(data.points_cost) || 1)) : existing.points_cost;
+  const nextType = data.reward_type !== undefined ? (data.reward_type === 'discount' ? 'discount' : 'product') : (existing.reward_type || 'product');
+  const nextDiscount = nextType === 'discount'
+    ? Math.max(0, Math.round(Number(data.discount_fcfa ?? existing.discount_fcfa) || 0))
+    : 0;
+  const nextActive = data.is_active !== undefined ? (data.is_active ? 1 : 0) : existing.is_active;
+
+  await run(`
+    UPDATE loyalty_rewards
+    SET title = ?, description = ?, points_cost = ?, reward_type = ?, discount_fcfa = ?, is_active = ?
+    WHERE id = ?
+  `, [nextTitle, nextDesc, nextCost, nextType, nextDiscount, nextActive, id]);
+
+  return get('SELECT * FROM loyalty_rewards WHERE id = ?', [id]);
 }
 
 export async function deleteLoyaltyReward(id) {
-  await run('UPDATE loyalty_rewards SET is_active = 0 WHERE id = ?', [id]);
+  await run('DELETE FROM loyalty_rewards WHERE id = ?', [id]);
   return { success: true };
 }
 
 export async function claimRewardCoupon({ phone, rewardId }) {
+  const settings = await getLoyaltySettings();
+  if (!settings.enabled) {
+    throw new Error('Le programme de fidélité est temporairement désactivé.');
+  }
+
   const cleanPhone = String(phone).replace(/\D/g, '').slice(-8);
   const member = await get('SELECT * FROM loyalty_members WHERE phone = ?', [cleanPhone]);
   if (!member) throw new Error('Membre introuvable. Veuillez vous inscrire au programme.');
 
   const reward = await get('SELECT * FROM loyalty_rewards WHERE id = ? AND is_active = 1', [rewardId]);
-  if (!reward) throw new Error('Récompense introuvable ou inactive');
+  if (!reward) throw new Error('Récompense introuvable ou désactivée');
 
   if (member.points < reward.points_cost) {
     throw new Error(`Solde de points insuffisant (${member.points} pts disponibles pour ${reward.points_cost} pts requis)`);
@@ -1948,15 +2094,27 @@ export async function claimRewardCoupon({ phone, rewardId }) {
   await run(`
     INSERT INTO loyalty_history (phone, order_id, type, points, description, created_at)
     VALUES (?, NULL, 'REDEEM', ?, ?, ?)
-  `, [cleanPhone, -reward.points_cost, `Échange contre récompense : ${reward.title} (Coupon: ${code})`, now]);
+  `, [cleanPhone, -reward.points_cost, `Récompense échangée : ${reward.title} (Code: ${code})`, now]);
 
   return {
     success: true,
     code,
     rewardTitle: reward.title,
+    rewardType: reward.reward_type || 'product',
+    discountFcfa: Number(reward.discount_fcfa || 0),
     pointsSpent: reward.points_cost,
     remainingPoints: newPoints
   };
+}
+
+export async function getAllLoyaltyCoupons() {
+  return await all(`
+    SELECT c.*, m.name AS member_name
+    FROM loyalty_coupons c
+    LEFT JOIN loyalty_members m ON m.phone = c.phone
+    ORDER BY c.created_at DESC
+    LIMIT 100
+  `);
 }
 
 export async function getMemberCoupons(phone) {
@@ -2448,6 +2606,7 @@ export default {
   getAdminUserById,
   getAllAdminUsers,
   createAdminUser,
+  updateAdminUser,
   updateAdminUserStatus,
   deleteAdminUser,
   updateAdminUserLastLogin,
@@ -2475,6 +2634,7 @@ export default {
   registerLoyaltyMember,
   loginLoyaltyMember,
   updateLoyaltyProfile,
+  resetLoyaltyMemberPin,
   getCustomerOrders,
   getAllLoyaltyMembers,
   creditOrderPoints,
@@ -2486,9 +2646,11 @@ export default {
   deleteEmployee,
   getLoyaltyRewards,
   createLoyaltyReward,
+  updateLoyaltyReward,
   deleteLoyaltyReward,
   claimRewardCoupon,
   getMemberCoupons,
+  getAllLoyaltyCoupons,
   validateCouponCode,
   recordClientVisit,
   getAllProducts,
@@ -2615,6 +2777,58 @@ export async function deleteAdminUser(id) {
 
   await run('DELETE FROM admin_users WHERE id = ?', [id]);
   return { success: true };
+}
+
+export async function updateAdminUser(id, { name, email, role, password }) {
+  const user = await get('SELECT * FROM admin_users WHERE id = ?', [id]);
+  if (!user) throw new Error('Utilisateur introuvable');
+
+  const nextName = name && String(name).trim() ? String(name).trim() : user.name;
+  const nextEmail = email && String(email).trim() ? String(email).trim().toLowerCase() : user.email;
+  const nextRole = role ? String(role).trim().toLowerCase() : user.role;
+
+  if (!['gerant', 'employe'].includes(nextRole)) {
+    throw new Error('Rôle invalide (doit être "gerant" ou "employe")');
+  }
+
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+    throw new Error('Adresse email invalide');
+  }
+
+  // Empêcher de rétrograder le dernier compte Gérant actif
+  if (user.role === 'gerant' && nextRole !== 'gerant') {
+    const activeGerants = await get(
+      "SELECT COUNT(*) as count FROM admin_users WHERE role = 'gerant' AND status = 'active' AND id != ?",
+      [id]
+    );
+    if (!activeGerants || Number(activeGerants.count) === 0) {
+      throw new Error('Impossible de changer le rôle du dernier compte Gérant actif');
+    }
+  }
+
+  if (nextEmail !== String(user.email || '').toLowerCase()) {
+    const taken = await get('SELECT id FROM admin_users WHERE LOWER(email) = ? AND id != ?', [nextEmail, id]);
+    if (taken) {
+      throw new Error('Cette adresse email est déjà utilisée par un autre compte');
+    }
+  }
+
+  let nextHash = user.password_hash;
+  if (password !== undefined && String(password).trim() !== '') {
+    const cleanPwd = String(password).trim();
+    if (cleanPwd.length < 8) {
+      throw new Error('Le mot de passe doit contenir au moins 8 caractères');
+    }
+    nextHash = bcrypt.hashSync(cleanPwd, bcrypt.genSaltSync(10));
+  }
+
+  const now = new Date().toISOString();
+  await run(
+    'UPDATE admin_users SET name = ?, email = ?, role = ?, password_hash = ?, updated_at = ? WHERE id = ?',
+    [nextName, nextEmail, nextRole, nextHash, now, id]
+  );
+
+  return getAdminUserById(id);
 }
 
 export async function updateAdminUserLastLogin(id) {
