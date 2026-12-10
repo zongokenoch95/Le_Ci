@@ -11,7 +11,8 @@ const defaultCategories = [
   'Douceurs salées',
   'Douceurs sucrées',
   'Gâteau anniversaire',
-  'Gâteau de mariage'
+  'Gâteau de mariage',
+  'Accessoires'
 ];
 
 const isCakeCategory = (cat?: string) => Boolean(cat && /g[aâ]teau/i.test(cat.trim()));
@@ -586,7 +587,7 @@ export function Catalogue() {
           className="text-center mb-10"
         >
           <h1 className="text-4xl sm:text-5xl font-black text-[#2B1204] mt-2 mb-4">Nos Douceurs</h1>
-          <p className="font-barcelony text-2xl sm:text-3xl text-[#C20A0A] max-w-2xl mx-auto mb-2">
+          <p className="font-antigritas font-light text-2xl sm:text-3xl text-[#C20A0A] max-w-2xl mx-auto mb-2">
             La croisée entre la santé consciente, le plaisir gourmand et la fierté locale.
           </p>
         </motion.div>
@@ -636,9 +637,6 @@ export function Catalogue() {
                     {group.category}
                   </h2>
                   <div className="h-0.5 flex-1 bg-gradient-to-r from-[#F8BE40]/70 to-transparent rounded-full" />
-                  <span className="text-xs font-bold text-[#2B1204]/60 shrink-0">
-                    {group.products.length} {group.products.length > 1 ? 'douceurs' : 'douceur'}
-                  </span>
                 </div>
 
                 <div className="grid grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-7">

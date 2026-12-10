@@ -48,6 +48,9 @@ import {
   MobileOperator
 } from '../components/MobilePaymentActions';
 
+// Option 1 : Mettre à true pour réactiver « Payer avec un autre numéro / par un proche »
+const ENABLE_THIRD_PARTY_PAYMENT = false;
+
 export function Payment() {
   const { orderId } = useParams<{ orderId: string }>();
   const navigate = useNavigate();
@@ -885,18 +888,20 @@ export function Payment() {
                       )}
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={handleOpenOtherPayment}
-                      disabled={openingOtherPay}
-                      className="w-full py-3.5 px-6 rounded-full border-2 border-[#F8BE40] bg-white hover:bg-[#FDF8F2] text-[#2B1204] font-extrabold text-xs sm:text-sm transition-all flex items-center justify-center cursor-pointer disabled:opacity-50"
-                    >
-                      <span>
-                        {openingOtherPay
-                          ? 'Ouverture du lien sécurisé...'
-                          : 'Payer avec un autre numéro'}
-                      </span>
-                    </button>
+                    {ENABLE_THIRD_PARTY_PAYMENT && (
+                      <button
+                        type="button"
+                        onClick={handleOpenOtherPayment}
+                        disabled={openingOtherPay}
+                        className="w-full py-3.5 px-6 rounded-full border-2 border-[#F8BE40] bg-white hover:bg-[#FDF8F2] text-[#2B1204] font-extrabold text-xs sm:text-sm transition-all flex items-center justify-center cursor-pointer disabled:opacity-50"
+                      >
+                        <span>
+                          {openingOtherPay
+                            ? 'Ouverture du lien sécurisé...'
+                            : 'Payer avec un autre numéro'}
+                        </span>
+                      </button>
+                    )}
                   </div>
                 </form>
               </div>
@@ -932,35 +937,7 @@ export function Payment() {
               </div>
 
               {/* Corps de la page d'attente */}
-              <div className="p-6 sm:p-8 space-y-8">
-                {/* Rappel des coordonnées de transfert saisies + Bouton Payer avec un autre numéro (sans bouton Modifier) */}
-                <div className="bg-[#FDF8F2] p-4 rounded-2xl border border-[#F6C58E] flex flex-col gap-3 text-xs sm:text-sm">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 p-1 rounded-lg bg-white border border-[#F6C58E] flex items-center justify-center shadow-xs shrink-0 overflow-hidden">
-                      {selectedOperator === 'orange' && (
-                        <img src="https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894779/Orange.webp" alt="Orange Money" className="w-full h-full object-contain" />
-                      )}
-                      {selectedOperator === 'moov' && (
-                        <img src="https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894778/moov.webp" alt="Moov Money" className="w-full h-full object-contain" />
-                      )}
-                      {selectedOperator === 'wave' && (
-                        <img src="https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto/v1795894810/wave_1.webp" alt="Wave" className="w-full h-full object-contain" />
-                      )}
-                    </div>
-                    <div>
-                      <span className="text-gray-500 block text-xs">Paiement attendu depuis :</span>
-                      <span className="font-extrabold text-gray-900">
-                        {payerPhone} • via{' '}
-                        {selectedOperator === 'orange'
-                          ? 'Orange Money'
-                          : selectedOperator === 'moov'
-                            ? 'Moov Money'
-                            : 'Wave'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
+              <div className="p-6 sm:p-8 space-y-6">
                 {/* Alerte WebView Réseaux Sociaux si applicable */}
                 {isInAppBrowser && (
                   <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex gap-3 items-start">
@@ -982,6 +959,12 @@ export function Payment() {
                   </div>
                 )}
 
+                {/* État de synchronisation en direct */}
+                <div className="flex items-center justify-center gap-2 text-xs font-medium text-gray-500 bg-gray-50 py-3 rounded-2xl border border-gray-200/50">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
+                  <span>En attente de confirmation de votre paiement...</span>
+                </div>
+
                 {/* Bloc d'action paiement à 2 choix : Application ou Code USSD */}
                 <MobilePaymentActions
                   operator={selectedOperator}
@@ -989,16 +972,12 @@ export function Payment() {
                   payerPhone={payerPhone}
                 />
 
-                {/* État de synchronisation en direct */}
-                <div className="flex items-center justify-center gap-2 text-xs font-medium text-gray-500 bg-gray-50 py-3 rounded-2xl border border-gray-200/50">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping" />
-                  <span>En attente de confirmation de votre paiement...</span>
-                </div>
-
-                {/* Changer de réseau / numéro ou payer avec un autre numéro */}
+                {/* Changer de réseau / numéro */}
                 <div className="bg-[#FDF8F2] p-4 rounded-2xl border border-[#F6C58E] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <span className="text-xs text-[#2B1204]/75">
-                    Mauvais numéro, solde insuffisant ou paiement par un proche ?
+                    {ENABLE_THIRD_PARTY_PAYMENT
+                      ? 'Mauvais numéro, solde insuffisant ou paiement par un proche ?'
+                      : 'Mauvais numéro ou solde insuffisant ?'}
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
                     <button
@@ -1010,19 +989,21 @@ export function Payment() {
                           navigate(`/paiement/${orderId}`, { replace: true });
                         }
                       }}
-                      className="px-4 py-2 rounded-full bg-[#F8BE40] hover:bg-[#e5ac2e] text-[#2B1204] font-bold text-xs inline-flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer"
+                      className="px-4 py-2 rounded-full bg-[#2B1204] hover:bg-[#3d1c09] text-white font-bold text-xs inline-flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer"
                     >
                       <ArrowLeft size={13} />
                       <span>Changer de réseau / numéro</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={handleOpenOtherPayment}
-                      disabled={openingOtherPay}
-                      className="px-4 py-2 rounded-full bg-white hover:bg-[#FDF8F2] text-[#2B1204] border-2 border-[#F8BE40] font-bold text-xs inline-flex items-center justify-center shadow-sm transition cursor-pointer disabled:opacity-50"
-                    >
-                      <span>{openingOtherPay ? 'Ouverture...' : 'Payer avec un autre numéro'}</span>
-                    </button>
+                    {ENABLE_THIRD_PARTY_PAYMENT && (
+                      <button
+                        type="button"
+                        onClick={handleOpenOtherPayment}
+                        disabled={openingOtherPay}
+                        className="px-4 py-2 rounded-full bg-white hover:bg-[#FDF8F2] text-[#2B1204] border-2 border-[#F8BE40] font-bold text-xs inline-flex items-center justify-center shadow-sm transition cursor-pointer disabled:opacity-50"
+                      >
+                        <span>{openingOtherPay ? 'Ouverture...' : 'Payer avec un autre numéro'}</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 

@@ -11,7 +11,8 @@ import {
   Crown,
   Leaf,
   Tag,
-  ShoppingBag
+  ShoppingBag,
+  Flower2
 } from 'lucide-react';
 import { ImageWithFallback } from '../components/figma/ImageWithFallback';
 import { useCart } from '../context/CartContext';
@@ -124,6 +125,19 @@ const productCategories = [
       'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_800/v1795815511/WhatsApp_Image_2026-10-22_at_10.41.36_2.jpg',
     badge: 'Sur commande',
     icon: Cake
+  },
+  {
+    id: 'accessoires',
+    title: 'Accessoires',
+    categoryQuery: 'Accessoires',
+    tag: 'Bouquets & Cartes',
+    accentColor: '#EE7362',
+    description:
+      'Bouquets de fleurs artisanaux et cartes de vœux manuscrites pour sublimer vos cadeaux et célébrations.',
+    image:
+      'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_800/v1795879246/Bouquet1.png',
+    badge: 'Fleurs & Vœux',
+    icon: Flower2
   }
 ];
 
@@ -254,14 +268,48 @@ export function Home() {
             </motion.p>
 
             <motion.div variants={fadeUp} className="flex justify-center items-center">
-              <button
-                type="button"
-                onClick={() => scrollToId('nos-produits')}
-                className={`min-h-[48px] px-10 py-3.5 bg-[#F8BE40]/5 hover:bg-[#F8BE40]/15 text-white font-extrabold rounded-full shadow-[0_1px_2px_rgba(0,0,0,0.2),0_8px_24px_rgba(0,0,0,0.25)] inline-flex items-center justify-center gap-2 text-sm cursor-pointer border-2 border-[#F8BE40] backdrop-blur-[2px] hover:-translate-y-0.5 ${pressable} ${focusRing}`}
-              >
-                <span>Commander</span>
-                <ArrowRight size={16} aria-hidden="true" />
-              </button>
+              {/* Bordure dorée circulante (conic-gradient beam GPU-only) + reflet doré */}
+              <div className="relative inline-flex p-[2px] rounded-full overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.25),0_10px_28px_rgba(0,0,0,0.35)] ring-1 ring-[#F8BE40]/35 hover:-translate-y-0.5 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.97]">
+                <motion.span
+                  aria-hidden="true"
+                  animate={{ rotate: 360 }}
+                  transition={{
+                    duration: 2.2,
+                    ease: 'linear',
+                    repeat: Infinity
+                  }}
+                  style={{
+                    background:
+                      'conic-gradient(from 0deg, transparent 0deg, transparent 220deg, #F8BE40 300deg, #FFF5CC 335deg, #F8BE40 360deg)'
+                  }}
+                  className="pointer-events-none absolute -inset-[120%] rounded-full"
+                />
+                <button
+                  type="button"
+                  onClick={() => scrollToId('nos-produits')}
+                  className={`group relative z-10 overflow-hidden min-h-[48px] px-10 py-3.5 bg-[#241106]/85 hover:bg-[#2B1204]/75 text-white font-extrabold rounded-full inline-flex items-center justify-center gap-2.5 text-sm cursor-pointer backdrop-blur-md transition-colors duration-200 ${focusRing}`}
+                >
+                  {/* Reflet doré glissant GPU-only */}
+                  <motion.span
+                    aria-hidden="true"
+                    initial={{ x: '-160%', skewX: -24 }}
+                    animate={{ x: '260%', skewX: -24 }}
+                    transition={{
+                      duration: 0.65,
+                      ease: [0.16, 1, 0.3, 1],
+                      repeat: Infinity,
+                      repeatDelay: 0.2
+                    }}
+                    className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-[#F8BE40]/45 to-transparent"
+                  />
+                  <span className="relative z-10">Commander</span>
+                  <ArrowRight
+                    size={16}
+                    aria-hidden="true"
+                    className="relative z-10 transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:translate-x-1"
+                  />
+                </button>
+              </div>
             </motion.div>
 
             {/* Garanties en bas du Hero */}

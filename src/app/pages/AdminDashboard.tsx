@@ -380,7 +380,8 @@ export function AdminDashboard() {
     { id: 2, name: 'Douceurs salées' },
     { id: 3, name: 'Douceurs sucrées' },
     { id: 4, name: 'Paquets' },
-    { id: 5, name: 'Gâteaux' }
+    { id: 5, name: 'Gâteaux' },
+    { id: 6, name: 'Accessoires' }
   ]);
   const [newCategoryName, setNewCategoryName] = useState('');
   const [editingCategory, setEditingCategory] = useState<ProductCategory | null>(null);
@@ -1537,19 +1538,6 @@ export function AdminDashboard() {
             >
               <PanelLeft size={17} />
             </button>
-
-            <div className={`h-4 w-px shrink-0 ${isLight ? 'bg-zinc-200' : 'bg-zinc-800'}`} />
-
-            {/* Fil d'Ariane (Breadcrumb) */}
-            <div className="flex items-center gap-1.5 text-sm min-w-0">
-              <span className={`hidden sm:inline font-medium ${isLight ? 'text-zinc-500' : 'text-zinc-400'}`}>
-                Tableau de bord
-              </span>
-              <ChevronRight size={14} className={`hidden sm:inline shrink-0 ${isLight ? 'text-zinc-400' : 'text-zinc-600'}`} />
-              <span className={`font-semibold truncate ${isLight ? 'text-zinc-950' : 'text-zinc-50'}`}>
-                {tabTitles[activeTab]}
-              </span>
-            </div>
           </div>
 
           {/* Actions rapides à droite */}
@@ -3638,88 +3626,9 @@ export function AdminDashboard() {
                 </div>
               )}
 
-              {/* Configurateur de tarifs multi-parts (Gâteaux : 6, 8, 10, 12, 15, 20 et + de 20 parts) */}
-              {(productFormData.category === 'Gâteaux' || productFormData.category?.includes('Gât')) && (
-                <div className="p-3.5 rounded-2xl bg-black/40 border border-purple-500/30 space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <label className="block text-[11px] font-bold text-purple-300 uppercase tracking-wider">
-                        Parts du gâteau et prix selon les parts
-                      </label>
-                      <p className="text-[10px] text-gray-400">
-                        Par défaut : 6, 8, 10, 12, 15, 20 et Et plus... Le prix varie selon le gâteau.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleAddPortionRow}
-                      className="px-2.5 py-1 rounded-lg bg-purple-600/30 hover:bg-purple-600/50 text-purple-200 border border-purple-500/40 text-[11px] font-bold cursor-pointer transition shrink-0"
-                    >
-                      + Ajouter une part
-                    </button>
-                  </div>
-
-                  <div>
-                    <select
-                      defaultValue=""
-                      onChange={(e) => {
-                        if (e.target.value) {
-                          applyOfficialCakePreset(e.target.value);
-                        }
-                      }}
-                      className="w-full px-3 py-1.5 bg-[#0F172A] border border-purple-500/40 rounded-lg text-purple-200 text-xs font-semibold"
-                    >
-                      <option value="">— Pré-remplir avec une grille tarifaire officielle —</option>
-                      <option value="arzanier_orsia">Anniversaire : Arzanier (moringa-bissap) ou Orsia (riz-teedo) (10.500F → 33.000F)</option>
-                      <option value="moka_chocolat">Anniversaire : Les mokas Vanille chocolat (8.500F → 26.000F)</option>
-                      <option value="moka_fraise">Anniversaire : Les mokas Vanille fraise / fruits rouges (9.000F → 27.000F)</option>
-                      <option value="foret">Anniversaire : Forêt noire, forêt blanche (10.500F → 32.000F)</option>
-                      <option value="infini_fraisier">Anniversaire : Infini chocolat ou fraisiers (10.500F → 36.000F)</option>
-                      <option value="gateau_glace">Anniversaire : Gâteau glacé (11.000F → 34.000F)</option>
-                      <option value="mariage_pieces_montees">Mariage : Pièces montées 2 à 5 étages (30.000F → 200.000F)</option>
-                    </select>
-                  </div>
-
-                  <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                    {portionsList.map((pRow, idx) => (
-                      <div key={idx} className="flex items-center gap-2">
-                        <input
-                          type="text"
-                          value={pRow.label}
-                          onChange={(e) => handleUpdatePortion(idx, 'label', e.target.value)}
-                          placeholder="ex: 6 parts"
-                          className="w-1/2 px-3 py-1.5 bg-[#0F172A] border border-gray-700 rounded-lg text-white text-xs"
-                        />
-                        <div className="flex items-center gap-1.5 w-1/2">
-                          <input
-                            type="number"
-                            step="1"
-                            min="1"
-                            value={pRow.price}
-                            onChange={(e) => handleUpdatePortion(idx, 'price', Number(e.target.value))}
-                            className="w-full px-3 py-1.5 bg-[#0F172A] border border-gray-700 rounded-lg text-white text-xs"
-                          />
-                          <span className="text-[10px] text-gray-400">FCFA</span>
-                          {portionsList.length > 1 && (
-                            <button
-                              type="button"
-                              onClick={() => handleRemovePortion(idx)}
-                              className="p-1.5 text-rose-400 hover:text-rose-300 hover:bg-rose-900/30 rounded cursor-pointer transition"
-                              title="Supprimer ce palier"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
               <div>
                 <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1">
-                  Description
+                  Description <span className="font-light normal-case text-gray-400">non obligatoire</span>
                 </label>
                 <textarea
                   rows={2}
@@ -4010,7 +3919,7 @@ export function AdminDashboard() {
 
                 <div>
                   <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">
-                    Nouveau mot de passe (optionnel)
+                    Nouveau mot de passe <span className="font-light normal-case text-gray-400">non obligatoire</span>
                   </label>
                   <input
                     type="password"
@@ -4340,7 +4249,7 @@ export function AdminDashboard() {
                 </div>
                 <div>
                   <label className="block text-[11px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">
-                    Nouveau mot de passe (optionnel)
+                    Nouveau mot de passe <span className="font-light normal-case text-gray-400">non obligatoire</span>
                   </label>
                   <input
                     type="password"

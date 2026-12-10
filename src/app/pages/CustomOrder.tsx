@@ -284,7 +284,7 @@ export function CustomOrder() {
   // Point 3 : Catalogue de gâteaux en fonction de la catégorie (fenêtre modale à la demande)
   const [allCakes, setAllCakes] = useState<CakeCatalogItem[]>(fallbackCatalogCakes);
   const [modelType, setModelType] = useState<'catalog' | 'upload'>('catalog');
-  const [selectedCatalogCake, setSelectedCatalogCake] = useState<string>(fallbackCatalogCakes[0].name);
+  const [selectedCatalogCake, setSelectedCatalogCake] = useState<string>('');
   const [hasConfirmedCatalogModel, setHasConfirmedCatalogModel] = useState<boolean>(false);
   const [isCatalogModalOpen, setIsCatalogModalOpen] = useState<boolean>(false);
   const [draftCatalogCake, setDraftCatalogCake] = useState<string>('');
@@ -450,14 +450,11 @@ export function CustomOrder() {
   );
 
   useEffect(() => {
-    if (cakesForSelectedCategory.length > 0) {
+    if (selectedCatalogCake && cakesForSelectedCategory.length > 0) {
       const stillExists = cakesForSelectedCategory.some((c) => c.name === selectedCatalogCake);
       if (!stillExists) {
-        const firstCake = cakesForSelectedCategory[0];
-        setSelectedCatalogCake(firstCake.name);
-        if (firstCake.flavorKey && !isSignatureArzanier) {
-          setSelectedFlavorKey(firstCake.flavorKey);
-        }
+        setSelectedCatalogCake('');
+        setHasConfirmedCatalogModel(false);
       }
     }
   }, [selectedCakeCategory, allCakes, isSignatureArzanier]);
@@ -596,6 +593,7 @@ export function CustomOrder() {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (file) {
+      clearFieldError('modelSelection');
       processClientImageUpload(file, setUploadedImagePreview, setUploadingModelImage);
     }
   };
@@ -651,6 +649,24 @@ export function CustomOrder() {
           'customFlavorText',
           'Veuillez préciser la saveur personnalisée souhaitée.',
           'field-customFlavorText'
+        );
+        return;
+      }
+
+      if (modelType === 'catalog' && (!hasConfirmedCatalogModel || !selectedCatalogCake)) {
+        setSingleError(
+          'modelSelection',
+          'Veuillez choisir un modèle dans la galerie ou charger votre propre photo.',
+          'field-customModelSection'
+        );
+        return;
+      }
+
+      if (modelType === 'upload' && !uploadedImagePreview) {
+        setSingleError(
+          'modelSelection',
+          'Veuillez charger la photo de votre modèle ou en choisir un dans la galerie.',
+          'field-customModelSection'
         );
         return;
       }
@@ -736,14 +752,6 @@ export function CustomOrder() {
           animate={{ opacity: 1, y: 0 }}
           className="text-center mb-10"
         >
-          <span className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-bold bg-purple-100 text-[#581C87] uppercase tracking-wider mb-3">
-            <Cake size={13} />{' '}
-            {isSignatureArzanier
-              ? 'Création Signature'
-              : isWeddingCategory
-                ? 'Gâteau de Mariage'
-                : "Gâteau d'Anniversaire"}
-          </span>
           <h1 className="text-3xl sm:text-5xl font-extrabold text-gray-900 tracking-tight">
             {isSignatureArzanier
               ? 'La saveur Arzanier'
@@ -752,9 +760,7 @@ export function CustomOrder() {
                 : "Gâteau d'Anniversaire Sur-Mesure"}
           </h1>
           <p className="text-sm sm:text-base text-gray-600 max-w-xl mx-auto font-light mt-2 leading-relaxed">
-            {isSignatureArzanier
-              ? 'Choisissez la taille de votre gâteau, vos suppléments optionnels et le message à inscrire.'
-              : 'Configurez votre gâteau étape par étape : taille, saveur, modèle du catalogue, suppléments et message à inscrire.'}
+            Configurez votre gâteau étape par étape
           </p>
         </motion.div>
 
@@ -1170,7 +1176,13 @@ export function CustomOrder() {
           {/* POINT 3 : CHOIX DU CATALOGUE (MASQUÉ EN MODE SIGNATURE ARZANIER)          */}
           {/* ========================================================================= */}
           {!isSignatureArzanier && (
-            <div className="bg-white rounded-3xl p-6 sm:p-8 border border-purple-100 shadow-sm">
+            <div
+              id="field-customModelSection"
+              tabIndex={-1}
+              className={`bg-white rounded-3xl p-6 sm:p-8 border shadow-sm transition-colors ${
+                fieldErrors.modelSelection ? 'border-red-400 ring-2 ring-red-100' : 'border-purple-100'
+              }`}
+            >
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2">
                 <h3 className="text-base sm:text-lg font-extrabold text-gray-900 flex items-center gap-2">
                   <span className="w-6 h-6 rounded-full bg-purple-100 text-[#581C87] text-xs font-black flex items-center justify-center">
@@ -1182,9 +1194,16 @@ export function CustomOrder() {
                   {cakesForSelectedCategory.length} modèle{cakesForSelectedCategory.length > 1 ? 's' : ''} disponible{cakesForSelectedCategory.length > 1 ? 's' : ''}
                 </span>
               </div>
-              <p className="text-xs text-gray-500 mb-5 font-light">
+              <p className="text-xs text-gray-500 mb-4 font-light">
                 Sélectionnez un modèle de gâteau ou chargez une photo du gâteau que vous aimeriez avoir.
               </p>
+
+              {fieldErrors.modelSelection && (
+                <p className="text-xs text-red-600 font-bold mb-4 flex items-center gap-1.5 bg-red-50 border border-red-200 rounded-xl px-3.5 py-2.5">
+                  <AlertCircle size={14} className="shrink-0" />
+                  <span>{fieldErrors.modelSelection}</span>
+                </p>
+              )}
 
               <input
                 id="cake-photo-upload"
@@ -1197,9 +1216,7 @@ export function CustomOrder() {
                 <button
                   type="button"
                   onClick={() => {
-                    setDraftCatalogCake(
-                      hasConfirmedCatalogModel ? selectedCatalogCake : (cakesForSelectedCategory[0]?.name || '')
-                    );
+                    setDraftCatalogCake(hasConfirmedCatalogModel ? selectedCatalogCake : '');
                     setIsCatalogModalOpen(true);
                   }}
                   className={`py-3 px-4 rounded-xl border-2 text-xs sm:text-sm font-bold transition cursor-pointer flex items-center justify-center gap-2 ${modelType === 'catalog' && hasConfirmedCatalogModel
@@ -1394,6 +1411,7 @@ export function CustomOrder() {
                           setModelType('catalog');
                           setSelectedCatalogCake(draftCatalogCake);
                           setHasConfirmedCatalogModel(true);
+                          clearFieldError('modelSelection');
                           const chosen = cakesForSelectedCategory.find((c) => c.name === draftCatalogCake);
                           if (chosen?.flavorKey && !selectedFlavorKey) {
                             setSelectedFlavorKey(chosen.flavorKey);
@@ -1421,7 +1439,7 @@ export function CustomOrder() {
                 <span className="w-6 h-6 rounded-full bg-purple-100 text-[#581C87] text-xs font-black flex items-center justify-center">
                   {isSignatureArzanier ? 2 : 4}
                 </span>
-                Supplément (optionnel)
+                Supplément <span className="font-light text-gray-500 text-xs sm:text-sm">non obligatoire</span>
               </h3>
 
             </div>

@@ -1,39 +1,27 @@
 import { motion, MotionConfig } from 'motion/react';
 import { Link } from 'react-router-dom';
-import { Heart, Sparkles, ShieldCheck, ArrowRight, Award, ChefHat, Leaf } from 'lucide-react';
-import { STATIC_MEDIA } from '../constants/media';
-import { EASE_SNAPPY, REVEAL_VIEWPORT, fadeUp, popIn, stagger } from '../utils/motion';
+import { Heart, Sparkles, ShieldCheck, ArrowRight, Award, Leaf } from 'lucide-react';
+import { REVEAL_VIEWPORT, fadeUp, popIn, stagger } from '../utils/motion';
 
 const CHEF_PHOTO_URL =
-  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796641481/279297194_3277310522532229_5216742041444930729_n.webp';
+  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796871093/484928785_1148958397022142_7635278877671107331_n.webp';
 
-const SIGNATURE_SHOWCASE = [
-  {
-    id: 'arzanier',
-    badge: 'Signature Moringa',
-    badgeClass: 'bg-[#5DBA68] text-white',
-    title: 'La saveur Arzanier',
-    subtitle: 'Gâteau anniversaire sur-mesure',
-    description:
-      'Notre création emblématique mêlant la fraîcheur du moringa et l’élégance d’un biscuit léger peu sucré, personnalisable selon vos envies.',
-    image:
-      'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_800/v1795815511/WhatsApp_Image_2026-10-22_at_10.41.36_2.jpg',
-    to: '/sur-commande?signature=arzanier',
-    cta: 'Personnaliser l’Arzanier'
-  },
-  {
-    id: 'crepes-panees',
-    badge: 'Signature Salée',
-    badgeClass: 'bg-[#F8BE40] text-black',
-    title: 'Crêpes panées & salade fraîche',
-    subtitle: '5 000 FCFA • Préparé à la commande',
-    description:
-      'Crêpes dorées et croustillantes accompagnées de leur poignée de salade croquante et frites maison, pensées pour vos pauses gourmandes.',
-    image:
-      'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_800/v1795988268/le-ci/products/clean/dish_05_clean.jpg',
-    to: '/nos-douceurs?category=Douceurs%20sal%C3%A9es',
-    cta: 'Commander en boutique'
-  }
+const EMBLEMATIC_CREATIONS = [
+  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795810804/le-ci/cakes/mariage/190PnKelVBxLjzVE72vwIWdtfqPghwRVr.jpg',
+  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795810798/le-ci/cakes/mariage/1FJPWUTja9Vw3gL0OpYIOfuofoSL1hTo1.jpg',
+  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795894928/h1.webp',
+  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795894797/tarte-cover.webp',
+  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795815511/WhatsApp_Image_2026-10-22_at_10.41.36_2.jpg',
+  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874285/WhatsApp_Image_2026-12-10_at_03.39.50_2.webp',
+  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874286/WhatsApp_Image_2026-12-10_at_03.39.50.webp',
+  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874285/WhatsApp_Image_2026-12-10_at_03.39.49.webp',
+  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874277/WhatsApp_Image_2026-12-10_at_03.39.49_2.webp',
+  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874272/WhatsApp_Image_2026-12-10_at_03.39.45.webp',
+  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874260/IMG_6037.JPG.webp',
+  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874259/WhatsApp_Image_2026-11-17_at_21.07.21.webp',
+  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874260/WhatsApp_Image_2026-11-17_at_21.46.54.jpg',
+  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874248/789680566_1582399300344714_5314139972345834516_n.webp',
+  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874246/736834966_1531198955464749_6319371346031520591_n.webp'
 ];
 
 const PILLARS = [
@@ -56,7 +44,7 @@ const PILLARS = [
     accent: 'bg-[#F8BE40]/20 text-[#2B1204]',
     title: '100 % Frais & Fait Main',
     description:
-      'Aucune production industrielle. Chaque douceur et chaque pièce montée est confectionnée à la commande pour une fraîcheur absolue.'
+      'Chaque douceur et chaque pièce montée est confectionnée à la commande pour une fraîcheur absolue.'
   }
 ];
 
@@ -65,36 +53,18 @@ export function About() {
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-[#FDF8F2] text-[#2B1204]">
         {/* ========================================================================= */}
-        {/* 1. HERO IMMERSIF                                                          */}
+        {/* 1. EN-TÊTE SANS ARRIÈRE-PLAN                                              */}
         {/* ========================================================================= */}
-        <section className="relative overflow-hidden bg-[#2B1204] text-[#FDF8F2] py-20 sm:py-28">
-          <motion.div
-            initial={{ opacity: 0, scale: 1.06 }}
-            animate={{ opacity: 0.34, scale: 1 }}
-            transition={{ duration: 0.9, ease: EASE_SNAPPY }}
-            className="absolute inset-0 pointer-events-none"
-          >
-            <img
-              src={STATIC_MEDIA.aboutCover}
-              alt=""
-              aria-hidden="true"
-              className="w-full h-full object-cover object-center"
-            />
-          </motion.div>
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-b from-[#2B1204]/80 via-[#2B1204]/65 to-[#2B1204]"
-          />
-
+        <section className="py-16 sm:py-24">
           <motion.div
             variants={stagger(0.08, 0.05)}
             initial="hidden"
             animate="visible"
-            className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center"
+            className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center"
           >
             <motion.span
               variants={fadeUp}
-              className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-widest bg-white/10 border border-white/15 text-[#F8BE40] mb-5"
+              className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-widest bg-[#2B1204]/5 border border-[#2B1204]/10 text-[#C20A0A] mb-5"
             >
               <Sparkles size={13} aria-hidden="true" />
               <span>Notre Histoire & Vision</span>
@@ -102,14 +72,14 @@ export function About() {
 
             <motion.h1
               variants={fadeUp}
-              className="font-fredoka text-3xl sm:text-5xl md:text-6xl font-extrabold text-[#FDF8F2] tracking-tight mb-4"
+              className="font-fredoka text-3xl sm:text-5xl md:text-6xl font-extrabold text-[#2B1204] tracking-tight mb-4"
             >
               Les Douceurs de Lê-Ci
             </motion.h1>
 
             <motion.p
               variants={fadeUp}
-              className="font-antigritas font-light text-2xl sm:text-3xl md:text-4xl text-[#F8BE40] max-w-2xl mx-auto leading-relaxed tracking-wide mb-8"
+              className="font-antigritas font-light text-2xl sm:text-3xl md:text-4xl text-[#C20A0A] max-w-2xl mx-auto leading-relaxed tracking-wide mb-8"
             >
               La croisée entre la santé consciente, le plaisir gourmand et la fierté locale.
             </motion.p>
@@ -127,7 +97,7 @@ export function About() {
               </Link>
               <Link
                 to="/sur-commande"
-                className="min-h-[44px] px-7 py-3 rounded-full bg-white/10 hover:bg-white/15 text-[#FDF8F2] border border-white/25 font-bold text-xs sm:text-sm transition-transform duration-150 active:scale-[0.97] inline-flex items-center gap-2"
+                className="min-h-[44px] px-7 py-3 rounded-full bg-[#2B1204] hover:bg-[#431E09] text-[#FDF8F2] font-bold text-xs sm:text-sm shadow-md transition-transform duration-150 active:scale-[0.97] inline-flex items-center gap-2"
               >
                 <span>Gâteaux sur mesure</span>
               </Link>
@@ -136,10 +106,10 @@ export function About() {
         </section>
 
         {/* ========================================================================= */}
-        {/* 2. LE CHEF PÂTISSIER & L'ARTISANAT                                        */}
+        {/* 2. LE CHEF PÂTISSIER & LES 3 PILIERS                                      */}
         {/* ========================================================================= */}
-        <section className="py-16 sm:py-24">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        <section className="pb-16 sm:pb-24">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14 sm:space-y-20">
             <motion.div
               variants={stagger(0.1)}
               initial="hidden"
@@ -162,10 +132,9 @@ export function About() {
                     className="absolute inset-0 bg-gradient-to-t from-[#2B1204]/85 via-[#2B1204]/15 to-transparent"
                   />
                   <div className="absolute bottom-5 left-5 right-5 text-[#FDF8F2]">
-                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#F8BE40] text-black text-[10px] font-extrabold uppercase tracking-wider mb-2">
-                      <ChefHat size={12} aria-hidden="true" />
-                      <span>Maître Pâtissier</span>
-                    </div>
+                    <p className="font-antigritas font-light text-3xl sm:text-4xl text-[#F8BE40] leading-none mb-2">
+                      Chef Pâtissier
+                    </p>
                     <p className="font-fredoka text-lg font-extrabold leading-snug">
                       L’exigence du goût juste et du fait main
                     </p>
@@ -199,105 +168,10 @@ export function About() {
                     Notre chef pâtissier travaille chaque recette avec précision : moringa, bissap, fruits frais de saison et textures aériennes, en réduisant le sucre raffiné et en bannissant les conservateurs superflus.
                   </p>
                 </div>
-
-                <div className="p-5 rounded-2xl bg-white border border-black/5 shadow-[0_6px_20px_rgba(43,18,4,0.06)] flex items-start gap-3.5">
-                  <div className="w-10 h-10 rounded-xl bg-[#5DBA68]/15 text-[#2E7D32] flex items-center justify-center shrink-0">
-                    <Sparkles size={18} aria-hidden="true" />
-                  </div>
-                  <p className="text-xs sm:text-sm text-[#2B1204]/85 leading-relaxed">
-                    <strong>Zéro production industrielle :</strong> vos gâteaux d’anniversaire, pièces montées de mariage et coffrets salés ou sucrés sont préparés à la commande, le jour même.
-                  </p>
-                </div>
               </motion.div>
             </motion.div>
-          </div>
-        </section>
 
-        {/* ========================================================================= */}
-        {/* 3. LES SIGNATURES DE LA MAISON                                            */}
-        {/* ========================================================================= */}
-        <section className="bg-[#2B1204] text-[#FDF8F2] py-16 sm:py-24 relative overflow-hidden">
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-            <motion.div
-              variants={fadeUp}
-              initial="hidden"
-              whileInView="visible"
-              viewport={REVEAL_VIEWPORT}
-              className="text-center mb-12 sm:mb-16"
-            >
-              <span className="inline-block text-[11px] font-extrabold uppercase tracking-widest text-[#F8BE40] mb-2">
-                Créations emblématiques
-              </span>
-              <h2 className="font-fredoka text-3xl sm:text-5xl font-extrabold text-[#FDF8F2] tracking-tight">
-                Les Signatures de la Maison
-              </h2>
-              <p className="font-antigritas font-light text-xl sm:text-2xl text-[#F8BE40] max-w-2xl mx-auto mt-3 leading-relaxed tracking-wide">
-                Deux créations phares qui incarnent l’âme sucrée et salée de Lê-Ci.
-              </p>
-            </motion.div>
-
-            <motion.div
-              variants={stagger(0.1)}
-              initial="hidden"
-              whileInView="visible"
-              viewport={REVEAL_VIEWPORT}
-              className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8"
-            >
-              {SIGNATURE_SHOWCASE.map((item) => (
-                <motion.article
-                  key={item.id}
-                  variants={popIn}
-                  className="group bg-[#3A1B0A]/90 border border-white/10 rounded-3xl overflow-hidden shadow-[0_14px_38px_rgba(0,0,0,0.28)] flex flex-col justify-between transition-transform duration-300 ease-snappy hover:-translate-y-1"
-                >
-                  <div>
-                    <div className="relative aspect-[4/3] overflow-hidden">
-                      <img
-                        src={item.image}
-                        alt={item.title}
-                        loading="lazy"
-                        decoding="async"
-                        className="w-full h-full object-cover transition-transform duration-700 ease-snappy group-hover:scale-[1.06]"
-                      />
-                      <span
-                        className={`absolute top-4 left-4 px-3 py-1 rounded-full text-[11px] font-extrabold shadow-md ${item.badgeClass}`}
-                      >
-                        {item.badge}
-                      </span>
-                    </div>
-
-                    <div className="p-6 sm:p-7 space-y-2.5">
-                      <p className="text-[11px] font-bold uppercase tracking-wider text-[#F6C58E]">
-                        {item.subtitle}
-                      </p>
-                      <h3 className="font-fredoka text-xl sm:text-2xl font-extrabold text-white">
-                        {item.title}
-                      </h3>
-                      <p className="text-xs sm:text-sm text-[#FDF8F2]/80 leading-relaxed">
-                        {item.description}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="px-6 sm:px-7 pb-6 sm:pb-7">
-                    <Link
-                      to={item.to}
-                      className="min-h-[44px] w-full py-3 px-5 rounded-full bg-[#F8BE40] hover:bg-[#e5ac2e] text-black font-extrabold text-xs sm:text-sm shadow-md transition-transform duration-150 active:scale-[0.97] inline-flex items-center justify-center gap-2"
-                    >
-                      <span>{item.cta}</span>
-                      <ArrowRight size={15} aria-hidden="true" />
-                    </Link>
-                  </div>
-                </motion.article>
-              ))}
-            </motion.div>
-          </div>
-        </section>
-
-        {/* ========================================================================= */}
-        {/* 4. LES 3 PILIERS & APPEL À L'ACTION                                       */}
-        {/* ========================================================================= */}
-        <section className="py-16 sm:py-24">
-          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14">
+            {/* Santé Consciente, Fierté Locale & 100 % Frais à la suite de la section du Chef Pâtissier */}
             <motion.div
               variants={stagger(0.08)}
               initial="hidden"
@@ -323,7 +197,74 @@ export function About() {
                 </motion.div>
               ))}
             </motion.div>
+          </div>
+        </section>
 
+        {/* ========================================================================= */}
+        {/* 3. SIGNATURE DE LA MAISON — CRÉATIONS EMBLÉMATIQUES (SCROLL STACK)        */}
+        {/* ========================================================================= */}
+        <section className="bg-[#2B1204] text-[#FDF8F2] py-16 sm:py-24 relative overflow-x-clip">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
+            <motion.div
+              variants={fadeUp}
+              initial="hidden"
+              whileInView="visible"
+              viewport={REVEAL_VIEWPORT}
+              className="text-center mb-12 sm:mb-16"
+            >
+              <span className="inline-block text-[11px] font-extrabold uppercase tracking-widest text-[#F6C58E] mb-3">
+                Signatures de la maison
+              </span>
+              <h2 className="font-antigritas font-light text-4xl sm:text-6xl text-[#F8BE40] tracking-wide leading-tight">
+                Créations emblématiques
+              </h2>
+            </motion.div>
+
+            {/* Scroll Stack des 15 créations */}
+            <div className="max-w-xl mx-auto relative pb-10">
+              {EMBLEMATIC_CREATIONS.map((imageUrl, idx) => {
+                const stackOffset = 88 + (idx % 6) * 14;
+                return (
+                  <div
+                    key={imageUrl}
+                    style={{
+                      top: `${stackOffset}px`,
+                      zIndex: idx + 1
+                    }}
+                    className="sticky mb-10 sm:mb-14 last:mb-0"
+                  >
+                    <motion.article
+                      initial={{ opacity: 0, y: 24, scale: 0.97 }}
+                      whileInView={{ opacity: 1, y: 0, scale: 1 }}
+                      viewport={{ once: true, amount: 0.15 }}
+                      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                      className="rounded-3xl overflow-hidden bg-[#3A1B0A] border border-white/15 shadow-[0_24px_60px_rgba(0,0,0,0.48)]"
+                    >
+                      <div className="relative aspect-[4/3] sm:aspect-[16/11] w-full overflow-hidden bg-[#1D0C03]">
+                        <img
+                          src={imageUrl}
+                          alt={`Création emblématique Les Douceurs de Lê-Ci ${idx + 1}`}
+                          loading={idx < 2 ? 'eager' : 'lazy'}
+                          decoding="async"
+                          className="w-full h-full object-cover"
+                        />
+                        <div className="absolute bottom-3 right-3 px-3 py-1 rounded-full bg-black/60 backdrop-blur-sm text-[11px] font-bold text-[#F8BE40] tabular-nums">
+                          {String(idx + 1).padStart(2, '0')} / {EMBLEMATIC_CREATIONS.length}
+                        </div>
+                      </div>
+                    </motion.article>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        {/* ========================================================================= */}
+        {/* 4. APPEL À L'ACTION                                                       */}
+        {/* ========================================================================= */}
+        <section className="py-16 sm:py-24">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
             <motion.div
               variants={fadeUp}
               initial="hidden"

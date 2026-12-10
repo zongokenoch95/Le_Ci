@@ -162,11 +162,6 @@ export function MobilePaymentActions({
           </div>
 
           <div className="bg-white rounded-2xl border border-black/5 shadow-sm p-4 space-y-2.5 text-xs">
-            <p className="font-bold text-[#2B1204] text-center">
-              Infos à saisir dans {cfg.appName}
-              {payerPhone ? ` (depuis le ${payerPhone})` : ''} :
-            </p>
-
             <div className="flex items-center justify-between gap-2 bg-[#FDF8F2] px-3 py-2 rounded-xl border border-black/5">
               <div>
                 <span className="block text-[10px] uppercase tracking-wider text-gray-500 font-bold">
@@ -179,7 +174,7 @@ export function MobilePaymentActions({
               <button
                 type="button"
                 onClick={() => handleCopy(cfg.merchantNumber, 'number')}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#F8BE40] hover:bg-[#e5ac2e] text-[#2B1204] font-extrabold text-[11px] transition cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-800 border border-gray-200 font-extrabold text-[11px] transition cursor-pointer shrink-0"
               >
                 {copiedField === 'number' ? <Check size={12} /> : <Copy size={12} />}
                 <span>{copiedField === 'number' ? 'Copié' : 'Copier'}</span>
@@ -189,7 +184,7 @@ export function MobilePaymentActions({
             <div className="flex items-center justify-between gap-2 bg-[#FDF8F2] px-3 py-2 rounded-xl border border-black/5">
               <div>
                 <span className="block text-[10px] uppercase tracking-wider text-gray-500 font-bold">
-                  Montant exact
+                  Montant de votre achat
                 </span>
                 <span className="font-mono text-sm font-black text-[#C20A0A]">
                   {amount.toLocaleString('fr-FR')} FCFA
@@ -198,7 +193,7 @@ export function MobilePaymentActions({
               <button
                 type="button"
                 onClick={() => handleCopy(String(amount), 'amount')}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#F8BE40] hover:bg-[#e5ac2e] text-[#2B1204] font-extrabold text-[11px] transition cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gray-100 hover:bg-gray-200 text-gray-800 border border-gray-200 font-extrabold text-[11px] transition cursor-pointer shrink-0"
               >
                 {copiedField === 'amount' ? <Check size={12} /> : <Copy size={12} />}
                 <span>{copiedField === 'amount' ? 'Copié' : 'Copier'}</span>
@@ -237,7 +232,7 @@ export function MobilePaymentActions({
               <button
                 type="button"
                 onClick={() => handleCopy(ussdCode, 'ussd')}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#F8BE40] hover:bg-[#e5ac2e] text-[#2B1204] font-extrabold text-xs transition cursor-pointer shadow-xs"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 border border-gray-200 font-extrabold text-xs transition cursor-pointer shadow-xs"
                 title="Copier le code USSD"
               >
                 {copiedField === 'ussd' ? <Check size={13} /> : <Copy size={13} />}

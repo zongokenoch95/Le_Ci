@@ -291,22 +291,54 @@ export const Cart: React.FC = () => {
       .catch(() => null);
   }, []);
 
-  // Touche personnelle : Carte de vœux (+200 FCFA) & Bouquet de fleurs
+  // Touche personnelle : Accessoires (Carte de vœux & Bouquets de fleurs issus de la catégorie Accessoires)
   const [hasGreetingCard, setHasGreetingCard] = useState<boolean>(Boolean(savedPref?.hasGreetingCard));
   const [cardMessage, setCardMessage] = useState<string>(savedPref?.cardMessage || '');
+  const [greetingCardPrice, setGreetingCardPrice] = useState<number>(200);
+  const [greetingCardAvailable, setGreetingCardAvailable] = useState<boolean>(true);
   const [bouquetCatalog, setBouquetCatalog] = useState<FlowerBouquet[]>(DEFAULT_BOUQUET_CATALOG);
   const [hasBouquet, setHasBouquet] = useState<boolean>(Boolean(savedPref?.hasBouquet));
-  const [selectedBouquetId, setSelectedBouquetId] = useState<string>(savedPref?.selectedBouquetId || '');
-  const [bouquetQuantity, setBouquetQuantity] = useState<number>(() =>
-    Math.max(1, Number(savedPref?.bouquetQuantity) || 1)
-  );
+  const [selectedAccessories, setSelectedAccessories] = useState<Record<string, number>>(() => {
+    if (savedPref?.selectedAccessories && typeof savedPref.selectedAccessories === 'object') {
+      return savedPref.selectedAccessories;
+    }
+    if (savedPref?.selectedBouquetId) {
+      return { [savedPref.selectedBouquetId]: Math.max(1, Number(savedPref?.bouquetQuantity) || 1) };
+    }
+    return {};
+  });
+
+  const updateAccessoryQuantity = (accessoryId: string, delta: number) => {
+    setSelectedAccessories((prev) => {
+      const current = Math.max(0, Number(prev[accessoryId]) || 0);
+      const next = Math.max(0, Math.min(20, current + delta));
+      const updated = { ...prev };
+      if (next <= 0) {
+        delete updated[accessoryId];
+      } else {
+        updated[accessoryId] = next;
+      }
+      return updated;
+    });
+    if (delta > 0) {
+      clearFieldError('bouquetSelection');
+    }
+  };
 
   useEffect(() => {
     getProducts({ available: true })
       .then((products) => {
         if (!Array.isArray(products)) return;
-        const dbBouquets = products
-          .filter((p) => p.category && /bouquet|fleur/i.test(p.category))
+        const accessoryProducts = products.filter(
+          (p) => p.category && /accessoire|bouquet|fleur/i.test(p.category)
+        );
+        const cardProduct = accessoryProducts.find((p) => /carte\s+de\s+v/i.test(p.name || ''));
+        if (cardProduct) {
+          setGreetingCardPrice(Math.max(0, Number(cardProduct.price) || 200));
+          setGreetingCardAvailable(true);
+        }
+        const dbAccessories = accessoryProducts
+          .filter((p) => !/carte\s+de\s+v/i.test(p.name || ''))
           .map((p) => ({
             id: `db-bouquet-${p.id}`,
             name: p.name,
@@ -314,8 +346,8 @@ export const Cart: React.FC = () => {
             image: p.image || DEFAULT_BOUQUET_CATALOG[0].image,
             description: p.description || ''
           }));
-        if (dbBouquets.length > 0) {
-          setBouquetCatalog(dbBouquets);
+        if (dbAccessories.length > 0) {
+          setBouquetCatalog(dbAccessories);
         }
       })
       .catch(() => null);
@@ -353,8 +385,7 @@ export const Cart: React.FC = () => {
           hasGreetingCard,
           cardMessage,
           hasBouquet,
-          selectedBouquetId,
-          bouquetQuantity,
+          selectedAccessories,
           notes: orderNotes
         })
       );
@@ -370,8 +401,7 @@ export const Cart: React.FC = () => {
     hasGreetingCard,
     cardMessage,
     hasBouquet,
-    selectedBouquetId,
-    bouquetQuantity,
+    selectedAccessories,
     orderNotes
   ]);
   const [zoomedImage, setZoomedImage] = useState<{ src: string; alt: string } | null>(null);
@@ -472,13 +502,21 @@ export const Cart: React.FC = () => {
   const safeTotalAmount = Number.isFinite(Number(totalAmount)) ? Number(totalAmount) : 0;
   const tierDiscountAmount = 0;
   const cardDisplayCount = 0;
-  const effectiveGreetingCard = hasGreetingCard;
-  const cardSupplement = effectiveGreetingCard ? 200 : 0;
-  const selectedBouquet = useMemo(
-    () => (hasBouquet ? bouquetCatalog.find((b) => b.id === selectedBouquetId) || null : null),
-    [hasBouquet, bouquetCatalog, selectedBouquetId]
+  const effectiveGreetingCard = hasGreetingCard && greetingCardAvailable;
+  const cardSupplement = effectiveGreetingCard ? greetingCardPrice : 0;
+  const selectedAccessoryEntries = useMemo(
+    () =>
+      hasBouquet
+        ? bouquetCatalog
+            .map((item) => ({ item, quantity: Math.max(0, Number(selectedAccessories[item.id]) || 0) }))
+            .filter((entry) => entry.quantity > 0)
+        : [],
+    [hasBouquet, bouquetCatalog, selectedAccessories]
   );
-  const bouquetSupplement = selectedBouquet ? selectedBouquet.price * bouquetQuantity : 0;
+  const bouquetSupplement = useMemo(
+    () => selectedAccessoryEntries.reduce((sum, entry) => sum + entry.item.price * entry.quantity, 0),
+    [selectedAccessoryEntries]
+  );
 
   const pointValue = Math.max(1, Number(memberInfo?.settings?.point_value_fcfa ?? 1));
   const minPointsToRedeem = Math.max(1, Number(memberInfo?.settings?.min_points_to_redeem ?? 1));
@@ -635,10 +673,10 @@ export const Cart: React.FC = () => {
       return false;
     }
 
-    if (hasBouquet && !selectedBouquet) {
+    if (hasBouquet && selectedAccessoryEntries.length === 0) {
       setSingleError(
         'bouquetSelection',
-        'Veuillez sélectionner un bouquet de fleurs dans le catalogue.',
+        'Veuillez sélectionner au moins un accessoire dans le catalogue.',
         'field-cart-bouquetCatalog'
       );
       return false;
@@ -676,9 +714,14 @@ export const Cart: React.FC = () => {
           ? `Tél secours: ${backupPhone.trim()}`
           : '',
         deliveryType === 'livraison' ? `Adresse: ${fullDeliveryAddress}` : 'Retrait boutique',
-        effectiveGreetingCard ? `Carte de vœux (+200F): « ${cardMessage.trim()} »` : 'Sans carte',
-        selectedBouquet
-          ? `Bouquet de fleurs (×${bouquetQuantity}, +${(selectedBouquet.price * bouquetQuantity).toLocaleString('fr-FR')}F): ${selectedBouquet.name}`
+        effectiveGreetingCard ? `Carte de vœux (+${greetingCardPrice}F): « ${cardMessage.trim()} »` : 'Sans carte',
+        selectedAccessoryEntries.length > 0
+          ? selectedAccessoryEntries
+              .map(
+                ({ item, quantity }) =>
+                  `Bouquet de fleurs (×${quantity}, +${(item.price * quantity).toLocaleString('fr-FR')}F): ${item.name}`
+              )
+              .join(' | ')
           : '',
         isSecondOrder ? 'Cadeau offert (2ème commande fidélité)' : '',
         isFifthOrder && tierDiscountAmount > 0 ? `Remise 5ème commande (-5%): -${tierDiscountAmount} FCFA` : '',
@@ -713,21 +756,21 @@ export const Cart: React.FC = () => {
         };
       });
 
-      if (selectedBouquet) {
+      selectedAccessoryEntries.forEach(({ item, quantity }, idx) => {
         orderItems.push({
-          id: 9998,
-          name: `Bouquet de fleurs — ${selectedBouquet.name}`,
-          price: selectedBouquet.price,
-          quantity: bouquetQuantity,
-          image: selectedBouquet.image,
-          category: 'Bouquet de fleurs',
+          id: 9998 - idx,
+          name: `Bouquet de fleurs — ${item.name}`,
+          price: item.price,
+          quantity,
+          image: item.image,
+          category: 'Accessoires',
           portion: undefined,
           flavor: undefined,
-          catalogModel: selectedBouquet.name,
+          catalogModel: item.name,
           isCake: false,
-          description: selectedBouquet.description
+          description: item.description
         });
-      }
+      });
 
       const orderPayload = {
         customerName:
@@ -1038,12 +1081,11 @@ export const Cart: React.FC = () => {
                         }}
                         className="w-4 h-4 accent-[#5DBA68] rounded cursor-pointer"
                       />
-                      <span className="text-xs sm:text-sm font-bold text-gray-900 flex items-center gap-1.5">
-                        <Gift size={15} className="text-[#C20A0A] shrink-0" />
-                        <span>Une carte</span>
+                      <span className="text-xs sm:text-sm font-bold text-gray-900">
+                        Une carte
                       </span>
                     </div>
-                    <span className="text-xs font-extrabold text-[#C20A0A] shrink-0">+200 FCFA</span>
+                    <span className="text-xs font-extrabold text-[#C20A0A] shrink-0">+{greetingCardPrice.toLocaleString('fr-FR')} FCFA</span>
                   </label>
 
                   {/* Option 2 : Un bouquet de fleurs */}
@@ -1066,14 +1108,13 @@ export const Cart: React.FC = () => {
                         }}
                         className="w-4 h-4 accent-[#5DBA68] rounded cursor-pointer"
                       />
-                      <span className="text-xs sm:text-sm font-bold text-gray-900 flex items-center gap-1.5">
-                        <Flower2 size={15} className="text-[#C20A0A] shrink-0" />
-                        <span>Un bouquet de fleurs</span>
+                      <span className="text-xs sm:text-sm font-bold text-gray-900">
+                        Un bouquet de fleurs
                       </span>
                     </div>
                     <span className="text-xs font-extrabold text-[#C20A0A] shrink-0">
-                      {selectedBouquet
-                        ? `+${(selectedBouquet.price * bouquetQuantity).toLocaleString('fr-FR')} F`
+                      {bouquetSupplement > 0
+                        ? `+${bouquetSupplement.toLocaleString('fr-FR')} F`
                         : 'Catalogue'}
                     </span>
                   </label>
@@ -1155,21 +1196,22 @@ export const Cart: React.FC = () => {
 
                     <div className="grid grid-cols-2 gap-3.5">
                       {bouquetCatalog.map((bouquet) => {
-                        const isSelected = selectedBouquetId === bouquet.id;
+                        const qty = Math.max(0, Number(selectedAccessories[bouquet.id]) || 0);
+                        const isSelected = qty > 0;
                         return (
                           <div
                             key={bouquet.id}
                             role="button"
                             tabIndex={0}
                             onClick={() => {
-                              setSelectedBouquetId(bouquet.id);
-                              clearFieldError('bouquetSelection');
+                              if (qty === 0) {
+                                updateAccessoryQuantity(bouquet.id, 1);
+                              }
                             }}
                             onKeyDown={(e) => {
-                              if (e.key === 'Enter' || e.key === ' ') {
+                              if ((e.key === 'Enter' || e.key === ' ') && qty === 0) {
                                 e.preventDefault();
-                                setSelectedBouquetId(bouquet.id);
-                                clearFieldError('bouquetSelection');
+                                updateAccessoryQuantity(bouquet.id, 1);
                               }
                             }}
                             className={`group rounded-2xl overflow-hidden border-2 transition-all cursor-pointer bg-white flex flex-col justify-between ${isSelected
@@ -1184,8 +1226,8 @@ export const Cart: React.FC = () => {
                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                               />
                               {isSelected && (
-                                <div className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[#C20A0A] text-white flex items-center justify-center shadow">
-                                  <Check size={14} strokeWidth={3} />
+                                <div className="absolute top-2 right-2 min-w-6 h-6 px-1.5 rounded-full bg-[#C20A0A] text-white text-[11px] font-black flex items-center justify-center shadow tabular-nums">
+                                  ×{qty}
                                 </div>
                               )}
                               <button
@@ -1200,58 +1242,45 @@ export const Cart: React.FC = () => {
                                 <ZoomIn size={13} />
                               </button>
                             </div>
-                            <div className="p-2.5 sm:p-3 text-center">
-                              <div className="text-xs sm:text-sm font-extrabold text-[#2B1204] line-clamp-1">
-                                {bouquet.name}
+                            <div className="p-2.5 sm:p-3 text-center space-y-2">
+                              <div>
+                                <div className="text-xs sm:text-sm font-extrabold text-[#2B1204] line-clamp-1">
+                                  {bouquet.name}
+                                </div>
+                                <div className="text-xs sm:text-sm font-black text-[#C20A0A] mt-0.5">
+                                  {bouquet.price.toLocaleString('fr-FR')} FCFA
+                                </div>
                               </div>
-                              <div className="text-xs sm:text-sm font-black text-[#C20A0A] mt-1">
-                                {bouquet.price.toLocaleString('fr-FR')} FCFA
+                              <div
+                                className="inline-flex items-center justify-center gap-1.5 bg-[#FDF8F2] border border-gray-200 rounded-xl p-1"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => updateAccessoryQuantity(bouquet.id, -1)}
+                                  disabled={qty <= 0}
+                                  aria-label={`Diminuer ${bouquet.name}`}
+                                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-white flex items-center justify-center text-[#2B1204] hover:bg-gray-100 disabled:opacity-35 transition cursor-pointer"
+                                >
+                                  <Minus size={13} />
+                                </button>
+                                <span className="min-w-[22px] text-center text-xs sm:text-sm font-black text-[#2B1204] tabular-nums">
+                                  {qty}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => updateAccessoryQuantity(bouquet.id, 1)}
+                                  aria-label={`Augmenter ${bouquet.name}`}
+                                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-white flex items-center justify-center text-[#2B1204] hover:bg-gray-100 transition cursor-pointer"
+                                >
+                                  <Plus size={13} />
+                                </button>
                               </div>
                             </div>
                           </div>
                         );
                       })}
                     </div>
-
-                    {/* Compteur de quantité pour associer un ou plusieurs bouquets */}
-                    {selectedBouquet && (
-                      <div className="mt-4 p-3.5 rounded-2xl bg-[#FDF8F2] border border-[#F6C58E]/70 flex flex-wrap items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <div className="text-xs font-extrabold text-[#2B1204]">
-                            Nombre de bouquets ({selectedBouquet.name})
-                          </div>
-                          <div className="text-[11px] text-[#7A6356]">
-                            {selectedBouquet.price.toLocaleString('fr-FR')} F × {bouquetQuantity} ={' '}
-                            <strong className="text-[#C20A0A]">
-                              {(selectedBouquet.price * bouquetQuantity).toLocaleString('fr-FR')} FCFA
-                            </strong>
-                          </div>
-                        </div>
-
-                        <div className="inline-flex items-center gap-2 bg-white border border-gray-200 rounded-xl p-1 shadow-2xs">
-                          <button
-                            type="button"
-                            onClick={() => setBouquetQuantity((q) => Math.max(1, q - 1))}
-                            disabled={bouquetQuantity <= 1}
-                            aria-label="Diminuer le nombre de bouquets"
-                            className="w-9 h-9 rounded-lg flex items-center justify-center text-[#2B1204] hover:bg-gray-100 disabled:opacity-35 transition cursor-pointer"
-                          >
-                            <Minus size={15} />
-                          </button>
-                          <span className="min-w-[28px] text-center text-sm font-black text-[#2B1204] tabular-nums">
-                            {bouquetQuantity}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => setBouquetQuantity((q) => Math.min(20, q + 1))}
-                            aria-label="Augmenter le nombre de bouquets"
-                            className="w-9 h-9 rounded-lg flex items-center justify-center text-[#2B1204] hover:bg-gray-100 transition cursor-pointer"
-                          >
-                            <Plus size={15} />
-                          </button>
-                        </div>
-                      </div>
-                    )}
                   </motion.div>
                 )}
               </div>
@@ -1425,16 +1454,13 @@ export const Cart: React.FC = () => {
                 </div>
               </div>
 
-              {/* POINT 3 : LIEU DE LIVRAISON (à la suite de Date & Heure, uniquement si Avec livraison) */}
+              {/* LIEU DE LIVRAISON (à la suite de Date & Heure, uniquement si Avec livraison) */}
               {deliveryType === 'livraison' && (
                 <div
                   className="bg-white rounded-3xl p-6 sm:p-8 border border-purple-100 shadow-sm"
                   id="field-cart-address"
                 >
-                  <h2 className="text-base sm:text-lg font-extrabold text-gray-900 mb-2 flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-purple-100 text-[#581C87] text-xs font-black flex items-center justify-center">
-                      3
-                    </span>
+                  <h2 className="text-base sm:text-lg font-extrabold text-gray-900 mb-3">
                     Lieu de livraison
                   </h2>
 
@@ -1442,7 +1468,7 @@ export const Cart: React.FC = () => {
                     <label className="block text-xs font-bold text-gray-700 mb-2 flex items-center gap-1.5">
                       <MapPin size={14} className="text-[#581C87]" />
                       <span>
-                        Quartier <span className="text-[11px] font-normal text-gray-400">(facultatif)</span>
+                        Quartier <span className="text-[11px] font-light text-gray-400">non obligatoire</span>
                       </span>
                     </label>
                     <input
@@ -1456,18 +1482,12 @@ export const Cart: React.FC = () => {
                 </div>
               )}
 
-              {/* POINT 4 : COORDONNÉES DE LA PERSONNE QUI COMMANDE (Uniquement si Avec livraison) */}
+              {/* COORDONNÉES DE LA PERSONNE QUI COMMANDE (Uniquement si Avec livraison) */}
               {deliveryType === 'livraison' && (
                 <div className="bg-white rounded-3xl p-6 sm:p-8 border border-purple-100 shadow-sm">
-                  <h2 className="text-base sm:text-lg font-extrabold text-gray-900 mb-2 flex items-center gap-2">
-                    <span className="w-6 h-6 rounded-full bg-purple-100 text-[#581C87] text-xs font-black flex items-center justify-center">
-                      4
-                    </span>
+                  <h2 className="text-base sm:text-lg font-extrabold text-gray-900 mb-4">
                     Coordonnées de la personne qui commande
                   </h2>
-                  <p className="text-xs text-gray-500 mb-5 leading-relaxed">
-                    Le livreur vous contactera sur ce numéro pour confirmer la localisation exacte et le contact de la personne qui reçoit le colis.
-                  </p>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
@@ -1524,7 +1544,7 @@ export const Cart: React.FC = () => {
                       <label className="block text-xs font-bold text-gray-700 mb-2 flex items-center gap-1.5">
                         <Phone size={14} className="text-[#581C87]" />
                         Second numéro de secours{' '}
-                        <span className="text-[11px] font-normal text-gray-400">(optionnel)</span>
+                        <span className="text-[11px] font-light text-gray-400">non obligatoire</span>
                       </label>
                       <input
                         id="field-cart-backupPhone"
@@ -1547,7 +1567,7 @@ export const Cart: React.FC = () => {
                             }
                           }
                         }}
-                        placeholder="Ex: 76 00 00 00 (famille, conjoint...)"
+                        placeholder="Ex: 70 00 00 00 ou +226 70 12 34 56"
                         className={`w-full px-4 py-3.5 rounded-2xl outline-none text-sm bg-white transition ${fieldErrors.backupPhone
                           ? 'border-2 border-[#C20A0A] bg-red-50/20 ring-2 ring-red-200'
                           : backupPhone.trim() && validateBurkinaPhone(backupPhone, true).isValid
@@ -1604,30 +1624,31 @@ export const Cart: React.FC = () => {
 
                   {effectiveGreetingCard && (
                     <div className="p-3.5 rounded-2xl bg-[#FDF8F2] border border-[#F6C58E]/60 flex items-center justify-between gap-3 text-xs sm:text-sm">
-                      <div className="min-w-0 flex-1 text-[#2B1204] font-extrabold flex items-center gap-2">
-                        <Gift size={14} className="text-[#C20A0A] shrink-0" />
+                      <div className="min-w-0 flex-1 text-[#2B1204] font-extrabold">
                         <span>Carte de vœux manuscrite</span>
                       </div>
                       <div className="font-black text-sm sm:text-base text-[#C20A0A] shrink-0">
-                        +200 F
+                        +{greetingCardPrice.toLocaleString('fr-FR')} F
                       </div>
                     </div>
                   )}
 
-                  {selectedBouquet && (
-                    <div className="p-3.5 rounded-2xl bg-[#FDF8F2] border border-[#F6C58E]/60 flex items-center justify-between gap-3 text-xs sm:text-sm">
-                      <div className="min-w-0 flex-1 text-[#2B1204] font-extrabold flex items-center gap-2">
-                        <Flower2 size={14} className="text-[#C20A0A] shrink-0" />
-                        <span className="truncate">
-                          {selectedBouquet.name}
-                          {bouquetQuantity > 1 ? ` × ${bouquetQuantity}` : ''}
-                        </span>
+                  {selectedAccessoryEntries.map(({ item, quantity }) => (
+                    <div
+                      key={item.id}
+                      className="p-3.5 rounded-2xl bg-[#FDF8F2] border border-[#F6C58E]/60 flex items-center justify-between gap-3 text-xs sm:text-sm"
+                    >
+                      <div className="min-w-0 flex-1 text-[#2B1204] font-extrabold truncate">
+                        {item.name}
+                        {quantity > 1 && (
+                          <span className="text-[#C20A0A] font-black ml-1.5">× {quantity}</span>
+                        )}
                       </div>
                       <div className="font-black text-sm sm:text-base text-[#C20A0A] shrink-0">
-                        +{(selectedBouquet.price * bouquetQuantity).toLocaleString('fr-FR')} F
+                        +{(item.price * quantity).toLocaleString('fr-FR')} F
                       </div>
                     </div>
-                  )}
+                  ))}
                 </div>
 
                 {/* Espace Fidélité si reconnu */}

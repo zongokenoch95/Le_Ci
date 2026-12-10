@@ -369,10 +369,71 @@ export async function initDb() {
       'Douceurs salées',
       'Douceurs sucrées',
       'Gâteau anniversaire',
-      'Gâteau de mariage'
+      'Gâteau de mariage',
+      'Accessoires'
     ];
     for (const catName of defaultCategories) {
       await run(`INSERT INTO product_categories (name) VALUES (?) ON CONFLICT (name) DO NOTHING`, [catName]);
+    }
+  } else {
+    // S'assurer que la catégorie Accessoires existe sur les bases déjà initialisées
+    await run(`INSERT INTO product_categories (name) VALUES ('Accessoires') ON CONFLICT (name) DO NOTHING`);
+  }
+
+  // Seed idempotent des produits Accessoires (bouquets de fleurs + carte de vœux) s'ils n'existent pas encore
+  const accessoriesCount = await get("SELECT COUNT(*) as count FROM products WHERE LOWER(category) = 'accessoires'");
+  if (!accessoriesCount || Number(accessoriesCount.count) === 0) {
+    const nowAcc = new Date().toISOString();
+    const defaultAccessories = [
+      [
+        'Bouquet 1',
+        'Accessoires',
+        15000,
+        'Bouquet de fleurs artisanal',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795879246/Bouquet1.png'
+      ],
+      [
+        'Bouquet 2',
+        'Accessoires',
+        15000,
+        'Bouquet de fleurs artisanal',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795879251/bouquet2.png'
+      ],
+      [
+        'Bouquet 3',
+        'Accessoires',
+        10000,
+        'Bouquet de fleurs artisanal',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795879249/bouquet3.png'
+      ],
+      [
+        'Bouquet 4',
+        'Accessoires',
+        25000,
+        'Bouquet de fleurs artisanal',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795879250/Bouquet4.png'
+      ],
+      [
+        'Bouquet 5',
+        'Accessoires',
+        25000,
+        'Bouquet de fleurs artisanal',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795879314/Bouquet5.png'
+      ],
+      [
+        'Carte de vœux manuscrite',
+        'Accessoires',
+        200,
+        'Carte de vœux personnalisée avec votre mot manuscrit',
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795879246/Bouquet1.png'
+      ]
+    ];
+    for (const [name, category, price, description, image] of defaultAccessories) {
+      await run(
+        `INSERT INTO products (name, category, price, description, image, images_json, is_available, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`,
+        [name, category, price, description, image, JSON.stringify([image]), nowAcc, nowAcc]
+      );
     }
   }
 
