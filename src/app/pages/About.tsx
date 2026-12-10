@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import { motion, MotionConfig } from 'motion/react';
 import { Link } from 'react-router-dom';
 import { Heart, Sparkles, ShieldCheck, ArrowRight, Award, Leaf } from 'lucide-react';
@@ -7,7 +8,7 @@ import { REVEAL_VIEWPORT, fadeUp, popIn, stagger } from '../utils/motion';
 const CHEF_PHOTO_URL =
   'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796871093/484928785_1148958397022142_7635278877671107331_n.webp';
 
-const EMBLEMATIC_CREATIONS = [
+const RAW_EMBLEMATIC_CREATIONS = [
   'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795810804/le-ci/cakes/mariage/190PnKelVBxLjzVE72vwIWdtfqPghwRVr.jpg',
   'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795810798/le-ci/cakes/mariage/1FJPWUTja9Vw3gL0OpYIOfuofoSL1hTo1.jpg',
   'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795894928/h1.webp',
@@ -24,6 +25,12 @@ const EMBLEMATIC_CREATIONS = [
   'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874248/789680566_1582399300344714_5314139972345834516_n.webp',
   'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874246/736834966_1531198955464749_6319371346031520591_n.webp'
 ];
+
+// Recadrage portrait 3:4 côté Cloudinary (~45 Ko par image) + miniature floutée instantanée (<1 Ko)
+const EMBLEMATIC_CREATIONS = RAW_EMBLEMATIC_CREATIONS.map((url) => ({
+  src: url.replace('f_auto,q_auto,c_limit,w_1200', 'f_auto,q_auto:good,c_fill,ar_3:4,g_auto,w_720'),
+  lqip: url.replace('f_auto,q_auto,c_limit,w_1200', 'f_auto,q_auto:low,c_fill,ar_3:4,g_auto,w_40,e_blur:600')
+}));
 
 const PILLARS = [
   {
@@ -50,6 +57,42 @@ const PILLARS = [
 ];
 
 export function About() {
+  const stackSectionRef = useRef<HTMLElement | null>(null);
+  const preloadedRef = useRef(false);
+  const [loadedMap, setLoadedMap] = useState<Record<number, boolean>>({});
+
+  // Précharger en arrière-plan les 15 créations dès qu'on approche de la section
+  useEffect(() => {
+    const el = stackSectionRef.current;
+    if (!el || preloadedRef.current) return;
+
+    const triggerPreload = () => {
+      if (preloadedRef.current) return;
+      preloadedRef.current = true;
+      EMBLEMATIC_CREATIONS.forEach(({ src }, idx) => {
+        const img = new Image();
+        img.decoding = 'async';
+        img.onload = () => {
+          setLoadedMap((prev) => (prev[idx] ? prev : { ...prev, [idx]: true }));
+        };
+        img.src = src;
+      });
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          triggerPreload();
+          observer.disconnect();
+        }
+      },
+      { rootMargin: '900px 0px' }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-[#FDF8F2] text-[#2B1204]">
@@ -204,7 +247,10 @@ export function About() {
         {/* ========================================================================= */}
         {/* 3. SIGNATURE DE LA MAISON — CRÉATIONS EMBLÉMATIQUES (SCROLL STACK)        */}
         {/* ========================================================================= */}
-        <section className="bg-[#2B1204] text-[#FDF8F2] py-16 sm:py-24 relative overflow-x-clip">
+        <section
+          ref={stackSectionRef}
+          className="bg-[#2B1204] text-[#FDF8F2] py-16 sm:py-24 relative overflow-x-clip"
+        >
           <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
             <motion.div
               variants={fadeUp}
@@ -221,7 +267,7 @@ export function About() {
               </h2>
             </motion.div>
 
-            {/* Scroll Stack React Bits des 15 créations — format portrait 3:4 uniforme */}
+            {/* Scroll Stack React Bits des 15 créations — scroll natif GPU + LQIP instantané */}
             <div className="max-w-md mx-auto">
               <ScrollStack
                 useWindowScroll
@@ -231,28 +277,42 @@ export function About() {
                 itemScale={0.025}
                 baseScale={0.82}
                 dimAmount={0.14}
-                tiltAmount={4}
-                rotationAmount={2}
+                tiltAmount={0}
+                rotationAmount={1.5}
                 holdDistance={140}
-                smoothScroll
+                smoothScroll={false}
               >
-                {EMBLEMATIC_CREATIONS.map((imageUrl, idx) => (
-                  <ScrollStackItem
-                    key={imageUrl}
-                    itemClassName="bg-[#1D0C03] p-0 rounded-none aspect-[3/4] max-h-[72vh] mx-auto"
-                  >
-                    <img
-                      src={imageUrl}
-                      alt={`Création emblématique Les Douceurs de Lê-Ci ${idx + 1}`}
-                      loading={idx < 2 ? 'eager' : 'lazy'}
-                      decoding="async"
-                      className="w-full h-full object-cover object-center block"
-                    />
-                    <div className="absolute bottom-3 right-3 px-3 py-1 rounded-full bg-black/60 backdrop-blur-sm text-[11px] font-bold text-[#F8BE40] tabular-nums z-10">
-                      {String(idx + 1).padStart(2, '0')} / {EMBLEMATIC_CREATIONS.length}
-                    </div>
-                  </ScrollStackItem>
-                ))}
+                {EMBLEMATIC_CREATIONS.map(({ src, lqip }, idx) => {
+                  const isLoaded = Boolean(loadedMap[idx]);
+                  return (
+                    <ScrollStackItem
+                      key={src}
+                      itemClassName="bg-[#1D0C03] p-0 rounded-none aspect-[3/4] max-h-[72vh] mx-auto"
+                      style={{
+                        backgroundImage: `url(${lqip})`,
+                        backgroundSize: 'cover',
+                        backgroundPosition: 'center'
+                      }}
+                    >
+                      <img
+                        src={src}
+                        alt={`Création emblématique Les Douceurs de Lê-Ci ${idx + 1}`}
+                        loading={idx < 4 ? 'eager' : 'lazy'}
+                        decoding="async"
+                        fetchPriority={idx < 2 ? 'high' : 'auto'}
+                        onLoad={() =>
+                          setLoadedMap((prev) => (prev[idx] ? prev : { ...prev, [idx]: true }))
+                        }
+                        className={`w-full h-full object-cover object-center block transition-opacity duration-300 ${
+                          isLoaded ? 'opacity-100' : 'opacity-0'
+                        }`}
+                      />
+                      <div className="absolute bottom-3 right-3 px-3 py-1 rounded-full bg-black/60 backdrop-blur-sm text-[11px] font-bold text-[#F8BE40] tabular-nums z-10">
+                        {String(idx + 1).padStart(2, '0')} / {EMBLEMATIC_CREATIONS.length}
+                      </div>
+                    </ScrollStackItem>
+                  );
+                })}
               </ScrollStack>
             </div>
           </div>
