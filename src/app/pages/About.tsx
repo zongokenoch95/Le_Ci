@@ -231,13 +231,15 @@ export function About() {
                 itemScale={0.025}
                 baseScale={0.82}
                 dimAmount={0.14}
+                tiltAmount={4}
+                rotationAmount={2}
                 holdDistance={140}
                 smoothScroll
               >
                 {EMBLEMATIC_CREATIONS.map((imageUrl, idx) => (
                   <ScrollStackItem
                     key={imageUrl}
-                    itemClassName="bg-[#1D0C03] p-0 aspect-[3/4] max-h-[72vh] mx-auto"
+                    itemClassName="bg-[#1D0C03] p-0 rounded-none aspect-[3/4] max-h-[72vh] mx-auto"
                   >
                     <img
                       src={imageUrl}

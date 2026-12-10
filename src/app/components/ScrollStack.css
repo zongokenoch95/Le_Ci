@@ -22,7 +22,7 @@
   position: relative;
   box-sizing: border-box;
   width: 100%;
-  border-radius: 28px;
+  border-radius: 0;
   overflow: hidden;
   box-shadow:
     0 0 0 1px rgb(255 255 255 / 0.12),
