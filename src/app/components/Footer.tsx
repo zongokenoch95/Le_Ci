@@ -19,8 +19,22 @@ export function Footer() {
         </svg>
       </div>
 
-      <div className="bg-[#2B1204]">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12">
+      <div className="relative overflow-hidden bg-[#2B1204]">
+        {/* Image d'arrière-plan du footer */}
+        <img
+          src="https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1600/v1796874259/WhatsApp_Image_2026-11-17_at_21.07.21.webp"
+          alt=""
+          aria-hidden="true"
+          loading="lazy"
+          decoding="async"
+          className="absolute inset-0 w-full h-full object-cover object-center pointer-events-none select-none"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-b from-[#2B1204]/85 via-[#2B1204]/78 to-[#1B0A02]/90 pointer-events-none"
+        />
+
+        <div className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12">
           {/* Bloc central vertical inspiré de chezzazapatisserie.com */}
           <div className="flex flex-col items-center text-center space-y-5">
             <img
@@ -35,7 +49,7 @@ export function Footer() {
               </p>
 
               <p className="flex items-center justify-center gap-1.5">
-                <MapPin size={14} className="text-[#F8BE40] shrink-0" />
+
                 <a
                   href="https://maps.app.goo.gl/RewzGk5Cqdiy5Q576?g_st=aw"
                   target="_blank"
@@ -47,7 +61,7 @@ export function Footer() {
               </p>
 
               <p className="flex items-center justify-center gap-1.5">
-                <MessageCircle size={14} className="text-[#F8BE40] shrink-0" />
+
                 <span>
                   WhatsApp :{' '}
                   <a
@@ -62,7 +76,7 @@ export function Footer() {
               </p>
 
               <p className="flex items-center justify-center gap-1.5">
-                <Phone size={14} className="text-[#F8BE40] shrink-0" />
+
                 <span>
                   Appel téléphonique :{' '}
                   <a

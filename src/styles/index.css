@@ -306,3 +306,21 @@
 .admin-shell[data-admin-theme='dark'] .border-white\/15 {
   border-color: #27272a !important;
 }
+
+/* Masquer toutes les barres de défilement sur le Dashboard Admin (le défilement reste actif) */
+html:has(.admin-shell),
+body:has(.admin-shell),
+.admin-shell,
+.admin-shell * {
+  scrollbar-width: none !important;
+  -ms-overflow-style: none !important;
+}
+
+html:has(.admin-shell)::-webkit-scrollbar,
+body:has(.admin-shell)::-webkit-scrollbar,
+.admin-shell::-webkit-scrollbar,
+.admin-shell *::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
