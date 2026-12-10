@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, MotionConfig } from 'motion/react';
 import { Link } from 'react-router-dom';
-import { Heart, Sparkles, ShieldCheck, ArrowRight, Award, Leaf } from 'lucide-react';
+import { Heart, ShieldCheck, ArrowRight, Award } from 'lucide-react';
 import ScrollStack, { ScrollStackItem } from '../components/ScrollStack';
 import { REVEAL_VIEWPORT, fadeUp, popIn, stagger } from '../utils/motion';
 
@@ -97,55 +97,18 @@ export function About() {
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-[#FDF8F2] text-[#2B1204]">
         {/* ========================================================================= */}
-        {/* 1. EN-TÊTE SANS ARRIÈRE-PLAN                                              */}
+        {/* 1. SLOGAN DE LA MAISON                                                    */}
         {/* ========================================================================= */}
-        <section className="py-16 sm:py-24">
+        <section className="py-12 sm:py-16">
           <motion.div
-            variants={stagger(0.08, 0.05)}
+            variants={fadeUp}
             initial="hidden"
             animate="visible"
-            className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center"
+            className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 text-center"
           >
-            <motion.span
-              variants={fadeUp}
-              className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-widest bg-[#2B1204]/5 border border-[#2B1204]/10 text-[#C20A0A] mb-5"
-            >
-              <Sparkles size={13} aria-hidden="true" />
-              <span>Notre Histoire & Vision</span>
-            </motion.span>
-
-            <motion.h1
-              variants={fadeUp}
-              className="font-fredoka text-3xl sm:text-5xl md:text-6xl font-extrabold text-[#2B1204] tracking-tight mb-4"
-            >
-              Les Douceurs de Lê-Ci
-            </motion.h1>
-
-            <motion.p
-              variants={fadeUp}
-              className="font-antigritas font-light text-2xl sm:text-3xl md:text-4xl text-[#C20A0A] max-w-2xl mx-auto leading-relaxed tracking-wide mb-8"
-            >
+            <h1 className="font-antigritas font-light text-3xl sm:text-4xl md:text-5xl text-[#F8BE40] leading-relaxed tracking-wide">
               La croisée entre la santé consciente, le plaisir gourmand et la fierté locale.
-            </motion.p>
-
-            <motion.div
-              variants={fadeUp}
-              className="flex flex-wrap items-center justify-center gap-3"
-            >
-              <Link
-                to="/nos-douceurs"
-                className="min-h-[44px] px-7 py-3 rounded-full bg-[#F8BE40] hover:bg-[#e5ac2e] text-black font-extrabold text-xs sm:text-sm shadow-lg transition-transform duration-150 active:scale-[0.97] inline-flex items-center gap-2"
-              >
-                <span>Découvrir nos douceurs</span>
-                <ArrowRight size={15} aria-hidden="true" />
-              </Link>
-              <Link
-                to="/sur-commande"
-                className="min-h-[44px] px-7 py-3 rounded-full bg-[#2B1204] hover:bg-[#431E09] text-[#FDF8F2] font-bold text-xs sm:text-sm shadow-md transition-transform duration-150 active:scale-[0.97] inline-flex items-center gap-2"
-              >
-                <span>Gâteaux sur mesure</span>
-              </Link>
-            </motion.div>
+            </h1>
           </motion.div>
         </section>
 
@@ -191,18 +154,9 @@ export function About() {
 
               {/* Récit éditorial */}
               <motion.div variants={fadeUp} className="lg:col-span-7 space-y-6">
-                <div>
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest text-[#C20A0A] mb-2">
-                    <Leaf size={13} aria-hidden="true" />
-                    <span>Une pâtisserie d’art engagée</span>
-                  </span>
-                  <h2 className="font-fredoka text-2xl sm:text-4xl font-extrabold text-[#2B1204] tracking-tight">
-                    Réinventer la gourmandise avec nos richesses locales
-                  </h2>
-                  <p className="font-antigritas font-light text-xl sm:text-2xl text-[#431E09] mt-2 leading-relaxed tracking-wide">
-                    Chaque création naît d’une passion : unir la haute pâtisserie et les bienfaits de notre terroir.
-                  </p>
-                </div>
+                <h2 className="font-antigritas font-light text-3xl sm:text-5xl text-[#2B1204] leading-tight tracking-wide">
+                  Réinventer la gourmandise avec nos richesses locales
+                </h2>
 
                 <div className="space-y-4 text-sm sm:text-base text-[#2B1204]/80 leading-relaxed">
                   <p>
@@ -215,30 +169,46 @@ export function About() {
               </motion.div>
             </motion.div>
 
-            {/* Santé Consciente, Fierté Locale & 100 % Frais à la suite de la section du Chef Pâtissier */}
+            {/* Santé Consciente, Fierté Locale & 100 % Frais — Design Premium */}
             <motion.div
               variants={stagger(0.08)}
               initial="hidden"
               whileInView="visible"
               viewport={REVEAL_VIEWPORT}
-              className="grid grid-cols-1 md:grid-cols-3 gap-6"
+              className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-7"
             >
-              {PILLARS.map(({ icon: Icon, accent, title, description }) => (
-                <motion.div
+              {PILLARS.map(({ icon: Icon, accent, title, description }, idx) => (
+                <motion.article
                   key={title}
                   variants={popIn}
-                  className="bg-white p-7 rounded-3xl border border-black/5 shadow-[0_8px_24px_rgba(43,18,4,0.06)] transition-transform duration-300 ease-snappy hover:-translate-y-1"
+                  className="group relative overflow-hidden rounded-3xl bg-gradient-to-b from-white via-[#FFFDF9] to-[#FAF1E4] p-7 sm:p-8 border border-[#E8D5BC] shadow-[0_14px_38px_rgba(43,18,4,0.07)] transition-all duration-300 ease-snappy hover:-translate-y-1.5 hover:border-[#F8BE40] hover:shadow-[0_22px_50px_rgba(43,18,4,0.13)]"
                 >
-                  <div className={`w-12 h-12 rounded-2xl ${accent} flex items-center justify-center mb-5`}>
-                    <Icon size={22} aria-hidden="true" />
+                  {/* Filet doré supérieur */}
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#2B1204] via-[#F8BE40] to-[#F6C58E] opacity-85 group-hover:opacity-100 transition-opacity"
+                  />
+
+                  {/* En-tête icône + numéro éditorial */}
+                  <div className="flex items-start justify-between gap-4 mb-6">
+                    <div
+                      className={`w-13 h-13 rounded-2xl ${accent} ring-1 ring-black/5 shadow-sm flex items-center justify-center transition-transform duration-300 ease-snappy group-hover:scale-105`}
+                    >
+                      <Icon size={23} aria-hidden="true" />
+                    </div>
+                    <span className="font-antigritas text-3xl leading-none text-[#2B1204]/15 group-hover:text-[#F8BE40]/70 transition-colors select-none">
+                      0{idx + 1}
+                    </span>
                   </div>
-                  <h3 className="font-fredoka text-lg font-extrabold text-[#2B1204] mb-2">
+
+                  <h3 className="font-fredoka text-xl font-extrabold text-[#2B1204] tracking-tight mb-2.5">
                     {title}
                   </h3>
+                  <div className="w-10 h-0.5 bg-[#F8BE40] mb-4 transition-all duration-300 group-hover:w-16" />
                   <p className="text-xs sm:text-sm text-[#2B1204]/75 leading-relaxed">
                     {description}
                   </p>
-                </motion.div>
+                </motion.article>
               ))}
             </motion.div>
           </div>
