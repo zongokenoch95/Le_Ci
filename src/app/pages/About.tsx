@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, MotionConfig } from 'motion/react';
 import { Link } from 'react-router-dom';
-import { Heart, ShieldCheck, ArrowRight, Award } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import ScrollStack, { ScrollStackItem } from '../components/ScrollStack';
 import { REVEAL_VIEWPORT, fadeUp, popIn, stagger } from '../utils/motion';
 
 const CHEF_PHOTO_URL =
-  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796871093/484928785_1148958397022142_7635278877671107331_n.webp';
+  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796905040/Gemini_Generated_Image_nush6xnush6xnush.webp';
 
 const RAW_EMBLEMATIC_CREATIONS = [
   'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795810804/le-ci/cakes/mariage/190PnKelVBxLjzVE72vwIWdtfqPghwRVr.jpg',
   'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795810798/le-ci/cakes/mariage/1FJPWUTja9Vw3gL0OpYIOfuofoSL1hTo1.jpg',
   'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795894928/h1.webp',
-  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795894797/tarte-cover.webp',
+  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874259/WhatsApp_Image_2026-11-17_at_21.07.21.webp',
   'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795815511/WhatsApp_Image_2026-10-22_at_10.41.36_2.jpg',
   'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874285/WhatsApp_Image_2026-12-10_at_03.39.50_2.webp',
   'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874286/WhatsApp_Image_2026-12-10_at_03.39.50.webp',
@@ -34,22 +34,16 @@ const EMBLEMATIC_CREATIONS = RAW_EMBLEMATIC_CREATIONS.map((url) => ({
 
 const PILLARS = [
   {
-    icon: Heart,
-    accent: 'bg-[#EE7362]/15 text-[#C20A0A]',
     title: 'Santé Consciente',
     description:
       'Des douceurs pensées pour vous régaler sans culpabilité : dosage subtil du sucre, matières premières naturelles et digestes.'
   },
   {
-    icon: Award,
-    accent: 'bg-[#5DBA68]/15 text-[#2E7D32]',
     title: 'Fierté Locale',
     description:
       'Mise en lumière de notre terroir burkinabè : moringa, bissap, fruits frais de saison et saveurs d’ici sublimés avec art.'
   },
   {
-    icon: ShieldCheck,
-    accent: 'bg-[#F8BE40]/20 text-[#2B1204]',
     title: '100 % Frais & Fait Main',
     description:
       'Chaque douceur et chaque pièce montée est confectionnée à la commande pour une fraîcheur absolue.'
@@ -126,7 +120,7 @@ export function About() {
             >
               {/* Photo du Chef Pâtissier */}
               <motion.div variants={popIn} className="lg:col-span-5">
-                <div className="relative aspect-[4/5] rounded-3xl overflow-hidden shadow-[0_20px_50px_rgba(43,18,4,0.16)] border border-black/5 bg-[#2B1204] group">
+                <div className="relative aspect-[4/5] rounded-3xl overflow-hidden shadow-[0_20px_50px_rgba(43,18,4,0.12)] border border-black/5 bg-white group">
                   <img
                     src={CHEF_PHOTO_URL}
                     alt="Le Chef Pâtissier de la maison Les Douceurs de Lê-Ci"
@@ -136,17 +130,11 @@ export function About() {
                   />
                   <div
                     aria-hidden="true"
-                    className="absolute inset-0 bg-gradient-to-t from-[#2B1204]/85 via-[#2B1204]/15 to-transparent"
+                    className="absolute inset-0 bg-gradient-to-t from-white via-white/35 to-transparent"
                   />
-                  <div className="absolute bottom-5 left-5 right-5 text-[#FDF8F2]">
-                    <p className="font-antigritas font-light text-3xl sm:text-4xl text-[#F8BE40] leading-none mb-2">
+                  <div className="absolute bottom-5 left-5 right-5">
+                    <p className="font-antigritas font-light text-3xl sm:text-4xl text-[#2B1204] leading-none">
                       Chef Pâtissier
-                    </p>
-                    <p className="font-fredoka text-lg font-extrabold leading-snug">
-                      L’exigence du goût juste et du fait main
-                    </p>
-                    <p className="text-xs text-[#F6C58E] mt-0.5">
-                      Atelier Les Douceurs de Lê-Ci • Ouagadougou
                     </p>
                   </div>
                 </div>
@@ -169,7 +157,7 @@ export function About() {
               </motion.div>
             </motion.div>
 
-            {/* Santé Consciente, Fierté Locale & 100 % Frais — Design Premium */}
+            {/* Santé Consciente, Fierté Locale & 100 % Frais — Design Premium épuré */}
             <motion.div
               variants={stagger(0.08)}
               initial="hidden"
@@ -177,30 +165,12 @@ export function About() {
               viewport={REVEAL_VIEWPORT}
               className="grid grid-cols-1 md:grid-cols-3 gap-6 lg:gap-7"
             >
-              {PILLARS.map(({ icon: Icon, accent, title, description }, idx) => (
+              {PILLARS.map(({ title, description }) => (
                 <motion.article
                   key={title}
                   variants={popIn}
                   className="group relative overflow-hidden rounded-3xl bg-gradient-to-b from-white via-[#FFFDF9] to-[#FAF1E4] p-7 sm:p-8 border border-[#E8D5BC] shadow-[0_14px_38px_rgba(43,18,4,0.07)] transition-all duration-300 ease-snappy hover:-translate-y-1.5 hover:border-[#F8BE40] hover:shadow-[0_22px_50px_rgba(43,18,4,0.13)]"
                 >
-                  {/* Filet doré supérieur */}
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-[#2B1204] via-[#F8BE40] to-[#F6C58E] opacity-85 group-hover:opacity-100 transition-opacity"
-                  />
-
-                  {/* En-tête icône + numéro éditorial */}
-                  <div className="flex items-start justify-between gap-4 mb-6">
-                    <div
-                      className={`w-13 h-13 rounded-2xl ${accent} ring-1 ring-black/5 shadow-sm flex items-center justify-center transition-transform duration-300 ease-snappy group-hover:scale-105`}
-                    >
-                      <Icon size={23} aria-hidden="true" />
-                    </div>
-                    <span className="font-antigritas text-3xl leading-none text-[#2B1204]/15 group-hover:text-[#F8BE40]/70 transition-colors select-none">
-                      0{idx + 1}
-                    </span>
-                  </div>
-
                   <h3 className="font-fredoka text-xl font-extrabold text-[#2B1204] tracking-tight mb-2.5">
                     {title}
                   </h3>
@@ -256,7 +226,7 @@ export function About() {
                   const isLoaded = Boolean(loadedMap[idx]);
                   return (
                     <ScrollStackItem
-                      key={src}
+                      key={`${src}-${idx}`}
                       itemClassName="bg-[#1D0C03] p-0 rounded-none aspect-[3/4] max-h-[72vh] mx-auto"
                       style={{
                         backgroundImage: `url(${lqip})`,
