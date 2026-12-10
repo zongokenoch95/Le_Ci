@@ -4,21 +4,6 @@ import { Link } from 'react-router-dom';
 export function Footer() {
   return (
     <footer className="relative mt-20 text-[#FDF8F2]">
-      {/* Vague décorative en transition vers le footer */}
-      <div className="w-full overflow-hidden leading-none bg-transparent">
-        <svg
-          viewBox="0 0 1440 70"
-          preserveAspectRatio="none"
-          aria-hidden="true"
-          className="w-full h-12 sm:h-16 block"
-        >
-          <path
-            fill="#000000"
-            d="M0 40C220 12 420 62 680 38C920 16 1140 52 1440 24V70H0Z"
-          />
-        </svg>
-      </div>
-
       <div className="relative overflow-hidden bg-black">
         {/* Image d'arrière-plan du footer */}
         <img
@@ -34,7 +19,7 @@ export function Footer() {
           className="absolute inset-0 bg-black/75 pointer-events-none"
         />
 
-        <div className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12">
+        <div className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
           {/* Bloc central vertical inspiré de chezzazapatisserie.com */}
           <div className="flex flex-col items-center text-center space-y-5">
             <img
