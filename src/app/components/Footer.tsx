@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 export function Footer() {
   return (
     <footer className="relative mt-20 text-[#FDF8F2]">
-      {/* Vague décorative brun cacao en transition vers le footer */}
+      {/* Vague décorative en transition vers le footer */}
       <div className="w-full overflow-hidden leading-none bg-transparent">
         <svg
           viewBox="0 0 1440 70"
@@ -13,13 +13,13 @@ export function Footer() {
           className="w-full h-12 sm:h-16 block"
         >
           <path
-            fill="#2B1204"
+            fill="#000000"
             d="M0 40C220 12 420 62 680 38C920 16 1140 52 1440 24V70H0Z"
           />
         </svg>
       </div>
 
-      <div className="relative overflow-hidden bg-[#2B1204]">
+      <div className="relative overflow-hidden bg-black">
         {/* Image d'arrière-plan du footer */}
         <img
           src="https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1600/v1796874259/WhatsApp_Image_2026-11-17_at_21.07.21.webp"
@@ -31,7 +31,7 @@ export function Footer() {
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-b from-[#2B1204]/85 via-[#2B1204]/78 to-[#1B0A02]/90 pointer-events-none"
+          className="absolute inset-0 bg-black/75 pointer-events-none"
         />
 
         <div className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-6 pb-12">
