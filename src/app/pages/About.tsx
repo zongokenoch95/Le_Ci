@@ -1,6 +1,7 @@
 import { motion, MotionConfig } from 'motion/react';
 import { Link } from 'react-router-dom';
 import { Heart, Sparkles, ShieldCheck, ArrowRight, Award, Leaf } from 'lucide-react';
+import ScrollStack, { ScrollStackItem } from '../components/ScrollStack';
 import { REVEAL_VIEWPORT, fadeUp, popIn, stagger } from '../utils/motion';
 
 const CHEF_PHOTO_URL =
@@ -220,42 +221,37 @@ export function About() {
               </h2>
             </motion.div>
 
-            {/* Scroll Stack des 15 créations */}
-            <div className="max-w-xl mx-auto relative pb-10">
-              {EMBLEMATIC_CREATIONS.map((imageUrl, idx) => {
-                const stackOffset = 88 + (idx % 6) * 14;
-                return (
-                  <div
+            {/* Scroll Stack React Bits des 15 créations — format portrait 3:4 uniforme */}
+            <div className="max-w-md mx-auto">
+              <ScrollStack
+                useWindowScroll
+                itemDistance={64}
+                itemStackDistance={10}
+                stackPosition="12%"
+                itemScale={0.025}
+                baseScale={0.82}
+                dimAmount={0.14}
+                holdDistance={140}
+                smoothScroll
+              >
+                {EMBLEMATIC_CREATIONS.map((imageUrl, idx) => (
+                  <ScrollStackItem
                     key={imageUrl}
-                    style={{
-                      top: `${stackOffset}px`,
-                      zIndex: idx + 1
-                    }}
-                    className="sticky mb-10 sm:mb-14 last:mb-0"
+                    itemClassName="bg-[#1D0C03] p-0 aspect-[3/4] max-h-[72vh] mx-auto"
                   >
-                    <motion.article
-                      initial={{ opacity: 0, y: 24, scale: 0.97 }}
-                      whileInView={{ opacity: 1, y: 0, scale: 1 }}
-                      viewport={{ once: true, amount: 0.15 }}
-                      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-                      className="rounded-3xl overflow-hidden bg-[#3A1B0A] border border-white/15 shadow-[0_24px_60px_rgba(0,0,0,0.48)]"
-                    >
-                      <div className="relative aspect-[4/3] sm:aspect-[16/11] w-full overflow-hidden bg-[#1D0C03]">
-                        <img
-                          src={imageUrl}
-                          alt={`Création emblématique Les Douceurs de Lê-Ci ${idx + 1}`}
-                          loading={idx < 2 ? 'eager' : 'lazy'}
-                          decoding="async"
-                          className="w-full h-full object-cover"
-                        />
-                        <div className="absolute bottom-3 right-3 px-3 py-1 rounded-full bg-black/60 backdrop-blur-sm text-[11px] font-bold text-[#F8BE40] tabular-nums">
-                          {String(idx + 1).padStart(2, '0')} / {EMBLEMATIC_CREATIONS.length}
-                        </div>
-                      </div>
-                    </motion.article>
-                  </div>
-                );
-              })}
+                    <img
+                      src={imageUrl}
+                      alt={`Création emblématique Les Douceurs de Lê-Ci ${idx + 1}`}
+                      loading={idx < 2 ? 'eager' : 'lazy'}
+                      decoding="async"
+                      className="w-full h-full object-cover object-center block"
+                    />
+                    <div className="absolute bottom-3 right-3 px-3 py-1 rounded-full bg-black/60 backdrop-blur-sm text-[11px] font-bold text-[#F8BE40] tabular-nums z-10">
+                      {String(idx + 1).padStart(2, '0')} / {EMBLEMATIC_CREATIONS.length}
+                    </div>
+                  </ScrollStackItem>
+                ))}
+              </ScrollStack>
             </div>
           </div>
         </section>
