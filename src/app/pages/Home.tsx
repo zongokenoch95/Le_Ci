@@ -41,36 +41,36 @@ const signatureCreations: Array<{
   description: string;
   isCake: boolean;
 }> = [
-  {
-    id: 0,
-    name: 'La saveur Arzanier',
-    category: 'Gâteau anniversaire',
-    tag: 'Signature Moringa',
-    tagBg: 'bg-[#5DBA68] text-white',
-    price: '',
-    numericPrice: 0,
-    hidePrice: true,
-    targetPath: '/sur-commande?signature=arzanier',
-    image:
-      'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_800/v1795815511/WhatsApp_Image_2026-10-22_at_10.41.36_2.jpg',
-    description: 'Création signature à personnaliser (taille, suppléments et message).',
-    isCake: true
-  },
-  {
-    id: 5,
-    name: 'Crêpes panés avec poignée de salade et frites',
-    category: 'Douceurs salées',
-    tag: 'Signature Salée',
-    tagBg: 'bg-[#F8BE40] text-[#2B1204]',
-    price: '5 000 FCFA',
-    numericPrice: 5000,
-    hidePrice: false,
-    image:
-      'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_800/v1795988268/le-ci/products/clean/dish_05_clean.jpg',
-    description: 'Crêpes panés avec poignée de salade et frites.',
-    isCake: false
-  }
-];
+    {
+      id: 0,
+      name: 'La saveur Arzanier',
+      category: 'Gâteau anniversaire',
+      tag: 'Signature Moringa',
+      tagBg: 'bg-[#5DBA68] text-white',
+      price: '',
+      numericPrice: 0,
+      hidePrice: true,
+      targetPath: '/sur-commande?signature=arzanier',
+      image:
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_800/v1795815511/WhatsApp_Image_2026-10-22_at_10.41.36_2.jpg',
+      description: 'Création signature à personnaliser (taille, suppléments et message).',
+      isCake: true
+    },
+    {
+      id: 5,
+      name: 'Crêpes panés avec poignée de salade et frites',
+      category: 'Douceurs salées',
+      tag: 'Signature Salée',
+      tagBg: 'bg-[#F8BE40] text-[#2B1204]',
+      price: '5 000 FCFA',
+      numericPrice: 5000,
+      hidePrice: false,
+      image:
+        'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_800/v1795988268/le-ci/products/clean/dish_05_clean.jpg',
+      description: 'Crêpes panés avec poignée de salade et frites.',
+      isCake: false
+    }
+  ];
 
 // 4 Catégories officielles vendues par la maison Lê-Ci (affichées en 2 colonnes)
 const productCategories = [
@@ -244,7 +244,7 @@ export function Home() {
             <h1 className="flex flex-col items-center justify-center gap-4 sm:gap-6 mb-5">
               <motion.span
                 variants={fadeUp}
-                className="font-antigritas font-light text-2xl sm:text-3xl md:text-4xl text-[#FDF8F2] tracking-wide leading-tight"
+                className="font-antigritas font-light text-3xl sm:text-3xl md:text-4xl text-[#FDF8F2] tracking-wide leading-tight"
               >
                 Bienvenue chez
               </motion.span>
@@ -262,20 +262,37 @@ export function Home() {
             {/* Slogan */}
             <motion.p
               variants={fadeUp}
-              className="font-antigritas font-light text-lg sm:text-xl md:text-2xl text-[#FDF8F2] mb-8 max-w-2xl mx-auto leading-relaxed tracking-wide"
+              className="font-antigritas font-light text-xl sm:text-xl md:text-2xl text-[#FDF8F2] mb-8 max-w-2xl mx-auto leading-relaxed tracking-wide"
             >
               La croisée entre la santé consciente, le plaisir gourmand et la fierté locale.
             </motion.p>
 
             <motion.div variants={fadeUp} className="flex justify-center items-center">
-              <button
-                type="button"
-                onClick={() => scrollToId('nos-produits')}
-                className={`group min-h-[48px] px-10 py-3.5 bg-[#241106]/85 hover:bg-[#2B1204]/90 text-white font-extrabold rounded-full border border-[#F8BE40]/50 shadow-[0_1px_2px_rgba(0,0,0,0.25),0_10px_28px_rgba(0,0,0,0.35)] inline-flex items-center justify-center gap-2.5 text-sm cursor-pointer backdrop-blur-md transition-colors duration-200 ${focusRing}`}
-              >
-                <span>Commander</span>
-                <ArrowRight size={16} aria-hidden="true" />
-              </button>
+              {/* Bordure en mouvement (conic-gradient beam GPU-only) + bouton jaune charte */}
+              <div className="relative inline-flex p-[2.5px] rounded-full overflow-hidden shadow-[0_1px_2px_rgba(0,0,0,0.25),0_10px_28px_rgba(0,0,0,0.35)]">
+                <motion.span
+                  aria-hidden="true"
+                  animate={{ rotate: 360 }}
+                  transition={{
+                    duration: 2.2,
+                    ease: 'linear',
+                    repeat: Infinity
+                  }}
+                  style={{
+                    background:
+                      'conic-gradient(from 0deg, #2B1204 0deg, #2B1204 200deg, #FFFFFF 280deg, #FFF5CC 320deg, #2B1204 360deg)'
+                  }}
+                  className="pointer-events-none absolute -inset-[120%] rounded-full"
+                />
+                <button
+                  type="button"
+                  onClick={() => scrollToId('nos-produits')}
+                  className={`group relative z-10 min-h-[48px] px-10 py-3.5 bg-[#F8BE40] hover:bg-[#e5ac2e] text-black font-light rounded-full inline-flex items-center justify-center gap-2.5 text-sm cursor-pointer transition-colors duration-200 ${focusRing}`}
+                >
+                  <span>Commander</span>
+                  <ArrowRight size={16} aria-hidden="true" />
+                </button>
+              </div>
             </motion.div>
 
             {/* Garanties en bas du Hero */}
@@ -402,7 +419,7 @@ export function Home() {
                 }}
                 className={`group inline-flex min-h-[44px] items-center gap-2 px-6 py-2.5 rounded-full bg-[#F8BE40] hover:bg-[#e5ac2e] border border-[#F8BE40] text-[#2B1204] text-xs sm:text-sm font-extrabold shadow-[0_2px_10px_rgba(43,18,4,0.16)] cursor-pointer ${pressable} ${focusRing}`}
               >
-               
+
                 <span>Offres gourmandes.</span>
                 <ArrowRight
                   size={14}
@@ -524,7 +541,7 @@ export function Home() {
               viewport={REVEAL_VIEWPORT}
               className="mt-12 text-center"
             >
-            
+
             </motion.div>
           </div>
         </section>
