@@ -9,21 +9,20 @@ const CHEF_PHOTO_URL =
   'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796905040/Gemini_Generated_Image_nush6xnush6xnush.webp';
 
 const RAW_EMBLEMATIC_CREATIONS = [
+  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874260/IMG_6037.JPG.webp',
   'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795810804/le-ci/cakes/mariage/190PnKelVBxLjzVE72vwIWdtfqPghwRVr.jpg',
-  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795810798/le-ci/cakes/mariage/1FJPWUTja9Vw3gL0OpYIOfuofoSL1hTo1.jpg',
-  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795894928/h1.webp',
   'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874259/WhatsApp_Image_2026-11-17_at_21.07.21.webp',
-  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795815511/WhatsApp_Image_2026-10-22_at_10.41.36_2.jpg',
-  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874285/WhatsApp_Image_2026-12-10_at_03.39.50_2.webp',
+
+  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1795894928/h1.webp',
   'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874286/WhatsApp_Image_2026-12-10_at_03.39.50.webp',
   'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874285/WhatsApp_Image_2026-12-10_at_03.39.49.webp',
   'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874277/WhatsApp_Image_2026-12-10_at_03.39.49_2.webp',
+  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874246/736834966_1531198955464749_6319371346031520591_n.webp',
   'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874272/WhatsApp_Image_2026-12-10_at_03.39.45.webp',
-  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874260/IMG_6037.JPG.webp',
-  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874259/WhatsApp_Image_2026-11-17_at_21.07.21.webp',
   'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874260/WhatsApp_Image_2026-11-17_at_21.46.54.jpg',
   'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874248/789680566_1582399300344714_5314139972345834516_n.webp',
-  'https://res.cloudinary.com/v3tcser6/image/upload/f_auto,q_auto,c_limit,w_1200/v1796874246/736834966_1531198955464749_6319371346031520591_n.webp'
+  'https://res.cloudinary.com/v3tcser6/image/upload/v1796874247/787621876_1577582950826349_380290080551276242_n.webp',
+
 ];
 
 // Recadrage portrait 3:4 côté Cloudinary (~45 Ko par image) + miniature floutée instantanée (<1 Ko)
@@ -133,9 +132,7 @@ export function About() {
                     className="absolute inset-0 bg-gradient-to-t from-white via-white/35 to-transparent"
                   />
                   <div className="absolute bottom-5 left-5 right-5">
-                    <p className="font-antigritas font-light text-3xl sm:text-4xl text-[#2B1204] leading-none">
-                      Chef Pâtissier
-                    </p>
+
                   </div>
                 </div>
               </motion.div>
@@ -199,9 +196,7 @@ export function About() {
               viewport={REVEAL_VIEWPORT}
               className="text-center mb-12 sm:mb-16"
             >
-              <span className="inline-block text-[11px] font-extrabold uppercase tracking-widest text-[#F6C58E] mb-3">
-                Signatures de la maison
-              </span>
+
               <h2 className="font-antigritas font-light text-4xl sm:text-6xl text-[#F8BE40] tracking-wide leading-tight">
                 Créations emblématiques
               </h2>
@@ -243,9 +238,8 @@ export function About() {
                         onLoad={() =>
                           setLoadedMap((prev) => (prev[idx] ? prev : { ...prev, [idx]: true }))
                         }
-                        className={`w-full h-full object-cover object-center block transition-opacity duration-300 ${
-                          isLoaded ? 'opacity-100' : 'opacity-0'
-                        }`}
+                        className={`w-full h-full object-cover object-center block transition-opacity duration-300 ${isLoaded ? 'opacity-100' : 'opacity-0'
+                          }`}
                       />
                       <div className="absolute bottom-3 right-3 px-3 py-1 rounded-full bg-black/60 backdrop-blur-sm text-[11px] font-bold text-[#F8BE40] tabular-nums z-10">
                         {String(idx + 1).padStart(2, '0')} / {EMBLEMATIC_CREATIONS.length}
@@ -271,11 +265,9 @@ export function About() {
               className="text-center bg-white border border-black/5 p-8 sm:p-12 rounded-3xl shadow-[0_14px_40px_rgba(43,18,4,0.08)]"
             >
               <h2 className="font-fredoka text-2xl sm:text-3xl font-extrabold text-[#2B1204] mb-2">
-                Prêt à savourer l’excellence ?
+                Prêt à régaler vos papilles ?
               </h2>
-              <p className="font-antigritas font-light text-xl sm:text-2xl text-[#431E09] max-w-xl mx-auto mb-7 leading-relaxed tracking-wide">
-                Commandez vos douceurs en ligne et payez simplement par Orange Money, Moov Money ou Wave.
-              </p>
+
               <div className="flex flex-wrap justify-center gap-3">
                 <Link
                   to="/nos-douceurs"
